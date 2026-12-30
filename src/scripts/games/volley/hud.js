@@ -13,7 +13,7 @@ const TOUCH_HELP = [
 ];
 const LEVEL_NAMES = { easy: 'Fácil', normal: 'Normal', hard: 'Difícil' }, FORMATS = [[false, '1 contra 1'], [true, '2 contra 2']], HOUR_NAMES = { auto: 'Como el garaje', day: 'Día', sunset: 'Atardecer', night: 'Noche' };
 
-export function makeHud(hud, settings, { onSolo, onTrain, onOnline, onStart, onLeaveLobby, onAgain, onMute, onSettings, onChange, onLeaveLesson, onSkipReplay }) {
+export function makeHud(hud, settings, { onSolo, onTrain, onOnline, onStart, onTeam, onFormat, onLeaveLobby, onAgain, onMute, onSettings, onChange, onLeaveLesson, onSkipReplay }) {
   hud.classList.add('volleying');
   const board = element('div', 'volley-board'), mine = element('div', 'volley-side mine'), rival = element('div', 'volley-side rival'), info = element('p', 'volley-info');
   const names = [element('span'), element('span')], points = [element('b'), element('b')];
@@ -48,26 +48,36 @@ export function makeHud(hud, settings, { onSolo, onTrain, onOnline, onStart, onL
   if (location.protocol.startsWith('http')) play.append(element('h3', '', 'En línea'), online, element('p', 'volley-note', `Hasta ${MATCH.maxPlayers} personas por sala. Crea una sala y pasa el código para jugar solo con tus amigos. Los bots completan el 2 contra 2.`));
   guide.append(element('h3', '', 'Cómo se juega'), help); menu.append(play, guide);
 
-  const lobby = element('section', 'volley-menu volley-lobby'), lobbyTitle = element('h2'), lobbyCode = element('p', 'volley-room'), lobbyCount = element('h3'), roster = element('ul'), lobbyNote = element('p', 'volley-note');
+  const lobby = element('section', 'volley-menu volley-lobby'), lobbyTitle = element('h2'), lobbyCode = element('p', 'volley-room'), lobbyCount = element('h3'), format = element('div', 'volley-choice'), formatRow = element('div'), teams = element('div', 'volley-teams'), lobbyNote = element('p', 'volley-note');
   const copy = element('button', '', 'Copiar código'), start = element('button', 'volley-start'), quit = element('button', 'volley-train', 'Salir de la sala');
-  lobby.append(lobbyTitle, lobbyCode, copy, lobbyCount, roster, lobbyNote, start, quit); lobby.hidden = true;
+  format.append(element('span', '', 'Formato'), formatRow);
+  const formats = FORMATS.map(([duos, text]) => { const button = element('button', '', text); button.type = 'button'; button.onclick = () => { button.blur(); onFormat(duos); }; formatRow.append(button); return [duos, button]; });
+  lobby.append(lobbyTitle, lobbyCode, copy, lobbyCount, format, teams, lobbyNote, start, quit); lobby.hidden = true;
   let roomCode = '';
   copy.onclick = () => navigator.clipboard.writeText(roomCode).then(() => { copy.textContent = 'Código copiado'; });
   start.onclick = () => { start.blur(); onStart(); }; quit.onclick = () => { quit.blur(); onLeaveLobby(); };
-  function showLobby({ room, host, self, max, players }) {
+  function showLobby({ room, host, self, max, teamMax, duos, singles, players }) {
     if (room !== roomCode) copy.textContent = 'Copiar código';
     roomCode = room; menu.hidden = true; lobby.hidden = false;
     lobbyTitle.textContent = room ? 'Sala de espera' : 'Partida abierta';
     lobbyCode.textContent = room; lobbyCode.hidden = !room; copy.hidden = !room || !navigator.clipboard;
     lobbyCount.textContent = `En la sala: ${players.length} de ${max}`;
-    roster.replaceChildren(...players.map(player => {
-      const row = element('li'), tags = [player.id === self && 'Tú', player.id === host && 'Anfitrión'].filter(Boolean).join(', ');
-      row.append(element('b', '', player.name), element('span', '', tags));
-      return row;
+    for (const [value, button] of formats) { button.setAttribute('aria-pressed', String(value === duos)); button.disabled = self !== host || (!value && !singles); }
+    teams.replaceChildren(...[0, 1].map(team => {
+      const column = element('div'), list = element('ul'), members = players.filter(player => player.team === team), mine = members.some(player => player.id === self);
+      for (const player of members) {
+        const row = element('li'), tags = [player.id === self && 'Tú', player.id === host && 'Anfitrión'].filter(Boolean).join(', ');
+        row.append(element('b', '', player.name), element('span', '', tags));
+        list.append(row);
+      }
+      for (let count = members.length; count < (duos ? 2 : 1); count++) list.append(element('li', 'bot', 'Bot'));
+      column.append(element('h4', '', `Equipo ${team + 1}`), list);
+      if (!mine && members.length < teamMax) { const pick = element('button', '', 'Pasarme aquí'); pick.type = 'button'; pick.onclick = () => onTeam(team); column.append(pick); }
+      return column;
     }));
-    const owner = players.find(player => player.id === host)?.name, invite = room ? 'Pasa el código a tus amigos.' : 'Quien elija «Partida abierta» entra aquí.';
-    start.hidden = self !== host; start.textContent = players.length > 1 ? 'Empezar partido' : 'Empezar contra un bot';
-    lobbyNote.textContent = self !== host ? `${owner} empieza el partido cuando estén todos.` : players.length > 1 ? 'Los bots completan el 2 contra 2 si faltan personas.' : `${invite} También puedes empezar ahora contra un bot.`;
+    const owner = players.find(player => player.id === host)?.name, alone = players.length === 1;
+    start.hidden = self !== host; start.textContent = !alone ? 'Empezar partido' : duos ? 'Empezar con bots' : 'Empezar contra un bot';
+    lobbyNote.textContent = self !== host ? `${owner} elige el formato y empieza el partido.` : alone ? (room ? 'Pasa el código a tus amigos. También puedes empezar ahora con bots.' : 'Quien elija «Partida abierta» entra aquí.') : singles ? 'Para jugar juntos contra los bots, pónganse en el mismo equipo.' : 'Los puestos libres los ocupan los bots. Para el 1 contra 1, cada uno va en un equipo distinto.';
   }
 
   const panel = element('section', 'volley-panel'), closePanel = element('button', 'volley-start', 'Listo'), speed = element('input'), speedRow = element('label', 'volley-range'), speedValue = element('b'), followRow = element('label', 'volley-check'), follow = element('input');
@@ -88,7 +98,7 @@ export function makeHud(hud, settings, { onSolo, onTrain, onOnline, onStart, onL
     if (!on || filming) for (const part of [again, meter, arrow, hint, sight, mark]) part.hidden = true;
   }
   setVisible(false);
-  const goOnline = options => { try { localStorage.setItem('rideName', nick.value); } catch {} onOnline({ name: nick.value, level: values.level, ...options }); };
+  const goOnline = options => { try { localStorage.setItem('rideName', nick.value); } catch {} onOnline({ name: nick.value, level: values.level, duos: values.duos, ...options }); };
   const goRoom = () => { if (code.value.length === 4) goOnline({ room: code.value }); else { status.textContent = 'El código de la sala tiene 4 letras o números.'; code.focus(); } };
   solo.onclick = () => onSolo(); train.onclick = () => onTrain();
   join.onclick = () => goOnline({}); create.onclick = () => goOnline({ create: true }); enter.onclick = goRoom;

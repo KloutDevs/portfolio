@@ -35,7 +35,7 @@ export function volleyGame(hud, assets) {
   let round = -1, glide = null, charge = null, stepDistance = 0, crouch = 0;
 
   const screen = makeHud(hud, settings, {
-    onSolo: () => begin('solo'), onTrain: () => begin('lesson'), onOnline: options => begin('online', options), onStart: startOnline, onLeaveLobby: leaveLobby, onAgain: again, onMute: () => sounds.toggle(),
+    onSolo: () => begin('solo'), onTrain: () => begin('lesson'), onOnline: options => begin('online', options), onStart: startOnline, onTeam: team => session?.pickTeam(team), onFormat: duos => session?.pickFormat(duos), onLeaveLobby: leaveLobby, onAgain: again, onMute: () => sounds.toggle(),
     onSettings: toggleSettings, onChange: changeSetting, onLeaveLesson: () => leaveLesson(''), onSkipReplay: skipReplay
   });
   const input = makeInput(hud, { onPress: press, onRelease: release }), texts = makeTexts(screen.touchScreen);

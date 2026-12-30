@@ -7,10 +7,12 @@ const THRILLS = { spike: 2, block: 3, tip: 2, jump: 3, dive: 2.5 };
 export function createMatch({ emit, random = Math.random, serveLimit = Infinity, restartAfter = Infinity, level = 'normal', duos = false, drill = false }) {
   const roster = new Map(), ball = { x: 0, y: 1, z: 8, vx: 0, vy: 0, vz: 0 };
   let nextOrder = 1, pending = 0, wait = 0, lastTouch = null, touchAt = 0, served = false, tossAt = null, lob = null, feed = null, rally = { touches: 0, thrill: 0, finish: '' }, calm = 2, highlight = false;
+  let balanced = true;
   const turns = [0, 0], streak = { team: -1, count: 0 }, skipped = new Set();
   const match = {
     time: 0, round: 0, phase: 'idle', score: [0, 0], touches: [0, 0], server: null, winner: -1, ball, level,
     players: () => [...roster.values()], canTouch, touch, serve: throwUp, join, leave, report, press, release, step, snapshot, restart, dive, startToss, skip, practise,
+    configure(options) { duos = options.duos; balanced = options.balanced; },
     setLevel(value) { if (LEVELS.includes(value)) match.level = value; },
     get lastTouch() { return lastTouch; }, get tossAge() { return tossAt === null ? null : match.time - tossAt; }, get humans() { return humans().length; }
   };
@@ -26,9 +28,9 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
     const [first, second] = [0, 1].map(team => teamOf(team).filter(p => !p.bot).length);
     return first <= second ? 0 : 1;
   }
-  function join(id, name) {
+  function join(id, name, team = smallerTeam()) {
     if (humans().length >= MATCH.maxPlayers) return null;
-    const before = humans().length, player = addPlayer(id, name, smallerTeam(), null);
+    const before = humans().length, player = addPlayer(id, name, team, null);
     emit({ t: 'join', id, name });
     if (before < 2) { dropBots(); fillWithBots(); if (!drill) restart(); return player; }
     fillWithBots(); place(player);
@@ -47,7 +49,7 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
     else if (!roster.has(match.server?.id) || match.phase === 'serve') startServe(match.server?.team ?? player.team);
   }
   function balance() {
-    for (;;) {
+    while (balanced) {
       const groups = [0, 1].map(team => teamOf(team).filter(p => !p.bot)), big = groups[0].length > groups[1].length ? 0 : 1;
       if (groups[big].length - groups[1 - big].length < 2) return;
       const moved = groups[big].sort((a, b) => b.order - a.order)[0];
@@ -62,7 +64,7 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
     return addPlayer(id, name, team, createBot(random, () => match.level));
   }
   function fillWithBots() {
-    const alone = humans().length === 1, size = drill || (alone && !duos) ? 1 : TEAM_SIZE;
+    const single = drill || (!duos && [0, 1].every(team => teamOf(team).filter(p => !p.bot).length <= 1)), size = single ? 1 : TEAM_SIZE;
     for (const team of [0, 1]) {
       const people = teamOf(team).filter(p => !p.bot).length, bots = teamOf(team).filter(p => p.bot);
       while (bots.length && people + bots.length > size) roster.delete(bots.pop().id);

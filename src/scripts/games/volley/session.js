@@ -46,7 +46,7 @@ export function lessonSession(name, onEvent, onLesson) {
   };
 }
 
-export function onlineSession({ name, room, create, level }, { onLobby, onReady, onEvent, onRefused, onLost }) {
+export function onlineSession({ name, room, create, level, duos }, { onLobby, onReady, onEvent, onRefused, onLost }) {
   const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/volley`);
   const ball = { x: 0, y: 1.4, z: 8, vx: 0, vy: 0, vz: 0 }, offset = { x: 0, y: 0, z: 0 }, shown = new Map();
   let latest = null, received = 0, delay = .02, spare = 0, sinceReport = 0;
@@ -89,9 +89,9 @@ export function onlineSession({ name, room, create, level }, { onLobby, onReady,
       if (flying()) for (spare += dt; spare >= TICK; spare -= TICK) if (stepBall(ball, TICK) === 'ground') bounceBall(ball);
       const fade = Math.exp(-dt * 11); offset.x *= fade; offset.y *= fade; offset.z *= fade;
     },
-    restart() {}, close, start: () => send({ t: 'start' })
+    restart() {}, close, start: () => send({ t: 'start' }), pickTeam: team => send({ t: 'team', team }), pickFormat: duos => send({ t: 'format', duos })
   };
-  socket.onopen = () => send({ t: 'join', name, room, create, level });
+  socket.onopen = () => send({ t: 'join', name, room, create, level, duos });
   socket.onclose = () => onLost();
   socket.onmessage = event => {
     const m = JSON.parse(event.data);
