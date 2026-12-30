@@ -13,7 +13,7 @@ const TOUCH_HELP = [
 ];
 const LEVEL_NAMES = { easy: 'Fácil', normal: 'Normal', hard: 'Difícil' }, FORMATS = [[false, '1 contra 1'], [true, '2 contra 2']], HOUR_NAMES = { auto: 'Como el garaje', day: 'Día', sunset: 'Atardecer', night: 'Noche' };
 
-export function makeHud(hud, settings, { onSolo, onTrain, onOnline, onAgain, onMute, onSettings, onChange, onLeaveLesson, onSkipReplay }) {
+export function makeHud(hud, settings, { onSolo, onTrain, onOnline, onStart, onLeaveLobby, onAgain, onMute, onSettings, onChange, onLeaveLesson, onSkipReplay }) {
   hud.classList.add('volleying');
   const board = element('div', 'volley-board'), mine = element('div', 'volley-side mine'), rival = element('div', 'volley-side rival'), info = element('p', 'volley-info');
   const names = [element('span'), element('span')], points = [element('b'), element('b')];
@@ -48,6 +48,28 @@ export function makeHud(hud, settings, { onSolo, onTrain, onOnline, onAgain, onM
   if (location.protocol.startsWith('http')) play.append(element('h3', '', 'En línea'), online, element('p', 'volley-note', `Hasta ${MATCH.maxPlayers} personas por sala. Crea una sala y pasa el código para jugar solo con tus amigos. Los bots completan el 2 contra 2.`));
   guide.append(element('h3', '', 'Cómo se juega'), help); menu.append(play, guide);
 
+  const lobby = element('section', 'volley-menu volley-lobby'), lobbyTitle = element('h2'), lobbyCode = element('p', 'volley-room'), lobbyCount = element('h3'), roster = element('ul'), lobbyNote = element('p', 'volley-note');
+  const copy = element('button', '', 'Copiar código'), start = element('button', 'volley-start'), quit = element('button', 'volley-train', 'Salir de la sala');
+  lobby.append(lobbyTitle, lobbyCode, copy, lobbyCount, roster, lobbyNote, start, quit); lobby.hidden = true;
+  let roomCode = '';
+  copy.onclick = () => navigator.clipboard.writeText(roomCode).then(() => { copy.textContent = 'Código copiado'; });
+  start.onclick = () => { start.blur(); onStart(); }; quit.onclick = () => { quit.blur(); onLeaveLobby(); };
+  function showLobby({ room, host, self, max, players }) {
+    if (room !== roomCode) copy.textContent = 'Copiar código';
+    roomCode = room; menu.hidden = true; lobby.hidden = false;
+    lobbyTitle.textContent = room ? 'Sala de espera' : 'Partida abierta';
+    lobbyCode.textContent = room; lobbyCode.hidden = !room; copy.hidden = !room || !navigator.clipboard;
+    lobbyCount.textContent = `En la sala: ${players.length} de ${max}`;
+    roster.replaceChildren(...players.map(player => {
+      const row = element('li'), tags = [player.id === self && 'Tú', player.id === host && 'Anfitrión'].filter(Boolean).join(', ');
+      row.append(element('b', '', player.name), element('span', '', tags));
+      return row;
+    }));
+    const owner = players.find(player => player.id === host)?.name, invite = room ? 'Pasa el código a tus amigos.' : 'Quien elija «Partida abierta» entra aquí.';
+    start.hidden = self !== host; start.textContent = players.length > 1 ? 'Empezar partido' : 'Empezar contra un bot';
+    lobbyNote.textContent = self !== host ? `${owner} empieza el partido cuando estén todos.` : players.length > 1 ? 'Los bots completan el 2 contra 2 si faltan personas.' : `${invite} También puedes empezar ahora contra un bot.`;
+  }
+
   const panel = element('section', 'volley-panel'), closePanel = element('button', 'volley-start', 'Listo'), speed = element('input'), speedRow = element('label', 'volley-range'), speedValue = element('b'), followRow = element('label', 'volley-check'), follow = element('input');
   const showSpeed = () => { speedValue.textContent = `${Math.round(speed.value * 100)} %`; };
   Object.assign(speed, { type: 'range', min: SENSITIVITY.low, max: SENSITIVITY.high, step: .05, value: values.sensitivity }); showSpeed(); speed.oninput = () => { showSpeed(); onChange('sensitivity', Number(speed.value)); };
@@ -59,7 +81,7 @@ export function makeHud(hud, settings, { onSolo, onTrain, onOnline, onAgain, onM
   lesson.append(lessonStep, lessonText, leave); lesson.hidden = true;
   const film = element('div', 'volley-film'), skipFilm = element('button', '', 'Saltar'); film.append(element('b', '', 'Repetición'), skipFilm); film.hidden = true;
   const sight = element('div', 'volley-sight'), mark = element('div', 'volley-mark', 'Pelota');
-  hud.append(sight, mark, board, lesson, message, praise, hint, arrow, meter, radar, film, again, mute, tune, menu, panel);
+  hud.append(sight, mark, board, lesson, message, praise, hint, arrow, meter, radar, film, again, mute, tune, menu, lobby, panel);
   let training = false, filming = false, playing = false;
   function setVisible(on) {
     playing = on; board.hidden = !on || training || filming; radar.hidden = !on || filming; lesson.hidden = !on || !training; film.hidden = !filming;
@@ -90,8 +112,9 @@ export function makeHud(hud, settings, { onSolo, onTrain, onOnline, onAgain, onM
     ink.fillStyle = '#ffd451'; ink.strokeStyle = '#111217'; ink.lineWidth = 3; ink.beginPath(); ink.arc(toX(view.ball.x), toY(view.ball.z), 6 + Math.min(5, view.ball.y), 0, 7); ink.fill(); ink.stroke();
   }
   return {
-    menu(open, text = '') { menu.hidden = !open; if (open) training = filming = false; setVisible(!open); status.textContent = open ? text : ''; message.textContent = ''; if (open) { praise.textContent = ''; menu.scrollTop = 0; if (values.trained) train.textContent = 'Repetir el tutorial'; } else if (document.activeElement !== document.body) document.activeElement?.blur(); },
-    panel(open) { panel.hidden = !open; menu.inert = open; if (!open) document.activeElement?.blur(); },
+    lobby: showLobby,
+    menu(open, text = '') { menu.hidden = !open; lobby.hidden = true; if (open) training = filming = false; setVisible(!open); status.textContent = open ? text : ''; message.textContent = ''; if (open) { praise.textContent = ''; menu.scrollTop = 0; if (values.trained) train.textContent = 'Repetir el tutorial'; } else if (document.activeElement !== document.body) document.activeElement?.blur(); },
+    panel(open) { panel.hidden = !open; menu.inert = lobby.inert = open; if (!open) document.activeElement?.blur(); },
     lesson(view) { training = !!view; if (view) { lessonStep.textContent = view.title; if (lessonText.textContent !== view.text) lessonText.textContent = view.text; } setVisible(playing); },
     replay(on) { filming = on; if (on) message.textContent = ''; setVisible(playing); },
     say(text, seconds = 2.2) { message.textContent = text; messageLeft = seconds; },

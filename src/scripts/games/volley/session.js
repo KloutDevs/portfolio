@@ -46,7 +46,7 @@ export function lessonSession(name, onEvent, onLesson) {
   };
 }
 
-export function onlineSession({ name, room, create, level }, { onReady, onEvent, onRefused, onLost }) {
+export function onlineSession({ name, room, create, level }, { onLobby, onReady, onEvent, onRefused, onLost }) {
   const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/volley`);
   const ball = { x: 0, y: 1.4, z: 8, vx: 0, vy: 0, vz: 0 }, offset = { x: 0, y: 0, z: 0 }, shown = new Map();
   let latest = null, received = 0, delay = .02, spare = 0, sinceReport = 0;
@@ -89,7 +89,7 @@ export function onlineSession({ name, room, create, level }, { onReady, onEvent,
       if (flying()) for (spare += dt; spare >= TICK; spare -= TICK) if (stepBall(ball, TICK) === 'ground') bounceBall(ball);
       const fade = Math.exp(-dt * 11); offset.x *= fade; offset.y *= fade; offset.z *= fade;
     },
-    restart() {}, close
+    restart() {}, close, start: () => send({ t: 'start' })
   };
   socket.onopen = () => send({ t: 'join', name, room, create, level });
   socket.onclose = () => onLost();
@@ -97,6 +97,7 @@ export function onlineSession({ name, room, create, level }, { onReady, onEvent,
     const m = JSON.parse(event.data);
     if (m.t === 'snap') receive(m);
     else if (m.t === 'welcome') { session.id = m.id; session.room = m.room; }
+    else if (m.t === 'lobby') onLobby(m);
     else if (m.t === 'full' || m.t === 'missing' || m.t === 'busy') { close(); onRefused(m); }
     else onEvent(m);
   };

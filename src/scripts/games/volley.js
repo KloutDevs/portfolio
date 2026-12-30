@@ -35,7 +35,7 @@ export function volleyGame(hud, assets) {
   let round = -1, glide = null, charge = null, stepDistance = 0, crouch = 0;
 
   const screen = makeHud(hud, settings, {
-    onSolo: () => begin('solo'), onTrain: () => begin('lesson'), onOnline: options => begin('online', options), onAgain: again, onMute: () => sounds.toggle(),
+    onSolo: () => begin('solo'), onTrain: () => begin('lesson'), onOnline: options => begin('online', options), onStart: startOnline, onLeaveLobby: leaveLobby, onAgain: again, onMute: () => sounds.toggle(),
     onSettings: toggleSettings, onChange: changeSetting, onLeaveLesson: () => leaveLesson(''), onSkipReplay: skipReplay
   });
   const input = makeInput(hud, { onPress: press, onRelease: release }), texts = makeTexts(screen.touchScreen);
@@ -111,13 +111,17 @@ export function volleyGame(hud, assets) {
   }
   function begin(mode, options) {
     if (phase !== 'menu') return;
-    sounds.start(); input.lock();
+    sounds.start(); if (mode !== 'online') input.lock();
     if (mode === 'solo') { session = soloSession('Tú', onEvent, settings.values); return enter(); }
     if (mode === 'lesson') { enter(); session = lessonSession('Tú', onEvent, onLesson); return; }
     phase = 'joining'; screen.menu(true, 'Conectando…');
     const back = text => { closeSession(); phase = 'menu'; screen.menu(true, text); showCast(); };
-    session = onlineSession(options, { onReady: enter, onEvent, onRefused: reason => back(refusal(reason)), onLost: () => back(view ? 'Se perdió la conexión.' : 'No se pudo conectar. Puedes jugar contra el bot.') });
+    let waiting = false;
+    const onLobby = lobby => { waiting = true; screen.lobby({ ...lobby, self: session.id }); };
+    session = onlineSession(options, { onLobby, onReady: enter, onEvent, onRefused: reason => back(refusal(reason)), onLost: () => back(view || waiting ? 'Se perdió la conexión.' : 'No se pudo conectar. Puedes jugar contra el bot.') });
   }
+  function startOnline() { if (phase !== 'joining') return; input.lock(); session?.start(); }
+  function leaveLobby() { if (phase !== 'joining') return; closeSession(); phase = 'menu'; screen.menu(true); showCast(); }
   function refusal({ t, max, room }) {
     if (t === 'missing') return `No hay ninguna sala con el código ${room}. Revísalo o crea una sala.`;
     if (t === 'busy') return 'Ahora no se pueden crear más salas. Prueba en un rato.';
