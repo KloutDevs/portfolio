@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { BALL_RADIUS, BLOCK, COURT, DIVE, GRAVITY, JUMP_SERVE, PLAYER, SERVE, clamp, inReach, isInside, meterAt, movePlayer, predictFall, stepBall, tossPose } from './volley/rules.js';
+import { AHEAD, BALL_RADIUS, BLOCK, CONTACT, COURT, DIVE, GRAVITY, JUMP_SERVE, LOB, PLAYER, SERVE, clamp, contactAt, inReach, isInside, meterAt, movePlayer, predictFall, tossPose } from './volley/rules.js';
 import { beachWorld } from './volley/beach.js';
 import { makeAthletes } from './volley/athletes.js';
 import { makeArms } from './volley/arms.js';
@@ -11,11 +11,12 @@ import { lessonSession, onlineSession, soloSession } from './volley/session.js';
 import { makeReplay } from './volley/replay.js';
 import { hourOf, makeSettings } from './volley/settings.js';
 import { REASONS, makeTexts } from './volley/texts.js';
+import { PREPARE, lastsFor, stepOf } from './volley/moves.js';
 import modelsUrl from '../../assets/models/volley.glb?url';
 import '../../styles/volley.css';
 
 const BLUE = 0x1f6fb5, RED = 0xd9482f, NAVY = 0x1b2440, CHARCOAL = 0x2b2320, EYE = 1.7;
-const LOOK_SPEED = .0024, LOOK_LIMIT = { yaw: 1.45, down: -1.1, up: 1.3 }, AIM_PITCH = { short: -.45, deep: .1, start: -.12 }, ARC_STEPS = 32;
+const LOOK_SPEED = .0024, LOOK_LIMIT = { down: -1.1, up: 1.3 }, AIM_YAW = 1.3, GLANCE = { up: .34, down: .3, most: .75 }, LUNGE = { reach: { dive: .72, bump: .82, dig: .82, other: .74 }, most: .9, room: .56, back: .6 }, ASSIST = { time: .6, distance: 1.5, ground: 7, air: 2.6 }, AIM_PITCH = { short: -.45, deep: .1, start: -.12 }, ARC_STEPS = 32;
 const TOSS_PITCH = .95, FOLLOW = { share: .35, yaw: .34, pitch: .26 }, CUE = { ahead: 1, spread: 2.6 }, STREAK = 3;
 let loading;
 const loadModels = () => (loading ??= new GLTFLoader().loadAsync(modelsUrl).then(file => file.scene).catch(error => { loading = undefined; throw error; }));
@@ -29,7 +30,8 @@ export function volleyGame(hud, assets) {
 
   let world, add, arms, ballModel, session = null, phase = 'loading', disposed = false, flip = 1, view = null, clock = 0, shake = 0, over = 0;
   const me = { x: 0, y: 0, z: 5, vx: 0, vy: 0, vz: 0 }, aim = { x: 0, z: -5.4 }, look = { yaw: 0, pitch: AIM_PITCH.start }, cast = new Map(), ball = new THREE.Vector3(0, BALL_RADIUS, 2), flight = new THREE.Vector3(), lookAt = new THREE.Vector3();
-  let toss = null, wish = null, seats = [], rallyTouches = 0, paused = false; const drift = { yaw: 0, pitch: 0 };
+  let toss = null, wish = null, seats = [], rallyTouches = 0, armed = null, contact = null, lobAt = null, myMove = null; const lunge = new THREE.Vector3(), wanted = new THREE.Vector3(); const struck = new Map(), wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
+  let paused = false; const drift = { yaw: 0, pitch: 0 };
   let round = -1, glide = null, charge = null, stepDistance = 0, crouch = 0;
 
   const screen = makeHud(hud, settings, {
@@ -142,8 +144,7 @@ export function volleyGame(hud, assets) {
     if (myServe()) return pressServe(kind);
     if (kind === 'jump') return;
     if (kind === 'dive') return startDive();
-    session.press(kind);
-    if (view.phase === 'rally' && me.y > .1 && !blocking()) arms.play('miss');
+    session.press(kind); armed = { kind, at: clock };
   }
   function pressServe(kind) {
     if (toss) { if (kind === 'hit') strikeToss(); return; }
@@ -153,11 +154,11 @@ export function volleyGame(hud, assets) {
   function strikeToss() {
     const age = clock - toss.at;
     if (toss.struck !== null || age < JUMP_SERVE.earliest) return;
-    toss.struck = age; sendReport(1); session.release(clamp(.5 + age - JUMP_SERVE.strike, 0, 1)); arms.play('serve');
+    toss.struck = age; sendReport(1); session.release(clamp(.5 + age - JUMP_SERVE.strike, 0, 1));
   }
   function startDive() {
     if (view.phase !== 'rally' || me.y > 0 || me.dive > 0 || glide) return;
-    const move = input.move(), meet = predictFall({ x: ball.x, y: ball.y, z: ball.z, vx: flight.x, vy: flight.y, vz: flight.z }, .5), near = Math.hypot(meet.x - me.x, meet.z - me.z);
+    const move = turned(input.move()), meet = predictFall({ x: ball.x, y: ball.y, z: ball.z, vx: flight.x, vy: flight.y, vz: flight.z }, .5), near = Math.hypot(meet.x - me.x, meet.z - me.z);
     wish = Math.hypot(move.x, move.z) > .2 && !(meet.z > 0 && near < 4) ? move : meet.z > 0 && near < 6 ? { x: meet.x - me.x, z: meet.z - me.z } : Math.hypot(move.x, move.z) > .2 ? move : { x: -Math.sin(look.yaw), z: -Math.cos(look.yaw) };
     session.press('dive'); sounds.play('step', .9, .7);
   }
@@ -177,8 +178,9 @@ export function volleyGame(hud, assets) {
     if (event.t === 'touch') {
       const hard = event.kind === 'spike' || event.kind === 'block' || event.kind === 'serve', gain = own ? 1 : clamp(1 - Math.abs(ball.z - me.z) * .035, .35, 1);
       sounds.play(hard ? 'spike' : event.kind === 'finger' || event.kind === 'set' ? 'finger' : 'bump', gain, .94 + Math.random() * .12, own ? 0 : pan);
-      if (own) { arms.play(event.kind); shake = hard ? .5 : .2; if (!session.lesson && (praises[event.kind] || (event.perfect && (event.kind !== 'serve' || event.jumped)))) screen.praise(praises[event.kind] ?? (event.jumped ? '¡Qué saque!' : '¡Perfecto!')); }
-      cast.get(event.id)?.model.play(event.kind); replay.note({ id: event.id, kind: event.kind, hard });
+      struck.set(event.id, { kind: event.kind, at: clock, point: new THREE.Vector3(event.at[0] * flip, event.at[1], event.at[2] * flip) });
+      if (own) { armed = null; shake = hard ? .5 : .2; if (!session.lesson && (praises[event.kind] || (event.perfect && (event.kind !== 'serve' || event.jumped)))) screen.praise(praises[event.kind] ?? (event.jumped ? '¡Qué saque!' : '¡Perfecto!')); }
+      replay.note({ id: event.id, kind: event.kind, hard });
       rallyTouches = event.kind === 'serve' ? 1 : rallyTouches + 1; reactToRally(event.kind);
     } else if (event.t === 'net') { sounds.play('net', .8, 1, pan); world.net.strike(event.x * flip, event.y, Math.sign(ball.z) || 1); }
     else if (event.t === 'ground') { sounds.play('sand', .8, 1, pan); kickSand(event.x * flip, event.z * flip, 12, 1.1); }
@@ -213,12 +215,37 @@ export function volleyGame(hud, assets) {
   function watchReplay(dt) {
     const latest = session.state(), running = replay.play(dt, ball, {
       onFrame: (shown, pace) => { for (const { id, state } of shown) cast.get(id)?.model.update(pace, { ...state, away: 6 }); },
-      onNote: note => { cast.get(note.id)?.model.play(note.kind); sounds.play(note.hard ? 'spike' : 'bump', .5, .62); }
+      onNote: note => { sounds.play(note.hard ? 'spike' : 'bump', .5, .62); }
     });
     if (!running || latest.round !== round) endReplay();
   }
 
-  const stanceFor = (body, from, velocity) => (Math.sign(from.z) === Math.sign(body.z) && Math.hypot(from.x - body.x, from.z - body.z) < 2.5 && velocity.y < 3 ? (from.y - body.y > 1.8 ? 'high' : 'low') : null);
+  const turned = ({ x, z }) => ({ x: x * Math.cos(look.yaw) + z * Math.sin(look.yaw), z: -x * Math.sin(look.yaw) + z * Math.cos(look.yaw) });
+  const ballState = () => ({ x: ball.x, y: ball.y, z: ball.z, vx: flight.x, vy: flight.y, vz: flight.z });
+  function receiverOf(landing, bodies) {
+    const gap = body => Math.hypot(body.x - landing.x, body.z - landing.z) + (struck.get(body.id)?.at > clock - .5 ? 3 : 0);
+    return bodies.filter(body => Math.sign(body.z) === Math.sign(landing.z)).sort((a, b) => gap(a) - gap(b))[0]?.id;
+  }
+  function comingContact(body, touches) {
+    const state = ballState(), meet = contactAt({ ...body, vy: body.vy ?? 0 }, state);
+    if (body.y > 0 || !touches || Math.abs(body.z) > 3.6) return meet && { ...meet, kind: { air: 'spike', finger: 'finger', bump: 'bump' }[meet.technique] };
+    const high = predictFall(state, .9 + CONTACT.air);
+    return high.y > 2 && high.time < PREPARE ? { ...high, kind: 'spike' } : meet && { ...meet, kind: meet.technique === 'bump' ? 'bump' : 'finger' };
+  }
+  function moveOf(body, team, own, acting, receiving) {
+    const last = struck.get(body.id), age = last ? clock - last.at : Infinity;
+    if (last && age < lastsFor(last.kind)) return { kind: last.kind, time: age, point: last.point };
+    if (view.phase === 'serve' && view.server === body.id) {
+      const side = body.z > 0 ? 1 : -1, tossAge = own ? toss && clock - toss.at : view.toss >= 0 ? view.toss : null;
+      if (tossAge !== null && tossAge !== undefined) return { kind: 'serve', time: Math.max(-PREPARE, tossAge - JUMP_SERVE.strike), point: new THREE.Vector3(body.x - .17 * side, JUMP_SERVE.height, tossPose(JUMP_SERVE.strike).ballZ * side) };
+      if (lobAt !== null) return { kind: 'serve', time: Math.min(0, clock - lobAt - LOB.time), point: new THREE.Vector3(body.x - .12 * side, LOB.height, body.z - LOB.ahead * side) };
+      return null;
+    }
+    if (view.phase !== 'rally' || !receiving) return null;
+    const meet = own ? contact : comingContact(body, view.touches[team]);
+    if (!meet || meet.time > PREPARE || Math.hypot(meet.x - body.x, meet.z - body.z) > 2.2) return null;
+    return { kind: meet.kind, time: acting ? -meet.time : Math.min(-.13, -meet.time), point: new THREE.Vector3(meet.x, meet.y, meet.z) };
+  }
   function readView(dt) {
     view = session.state();
     const self = view.players.find(p => p[0] === session.id);
@@ -227,17 +254,27 @@ export function volleyGame(hud, assets) {
     const [x, y, z, vx, vy, vz] = view.ball; ball.set(x * flip, y, z * flip); flight.set(vx * flip, vy, vz * flip);
     if (toss && view.phase !== 'serve') { if (me.y > 0) me.vy = PLAYER.jump - GRAVITY * (clock - toss.at - JUMP_SERVE.takeoff); toss = null; }
     if (toss) { const pose = tossPose(toss.struck ?? clock - toss.at); ball.set(me.x - .17, pose.ballY, pose.ballZ); }
-    if (view.round !== round) { round = view.round; glide = { x: me.x, z: Math.max(.4, me.z), toX: self[10] * flip, toZ: self[11] * flip, time: 0 }; charge = toss = wish = null; me.y = me.vy = me.vx = me.vz = me.dive = 0; look.yaw = Math.atan2(glide.toX, glide.toZ + 4.5); look.pitch = AIM_PITCH.start; }
+    if (view.round !== round) { round = view.round; glide = { x: me.x, z: Math.max(.4, me.z), toX: self[10] * flip, toZ: self[11] * flip, time: 0 }; charge = toss = wish = armed = null; struck.clear(); me.y = me.vy = me.vx = me.vz = me.dive = 0; glide.yaw = look.yaw; glide.turn = wrapAngle(Math.atan2(glide.toX, glide.toZ + 4.5) - look.yaw); glide.pitch = look.pitch; }
+    if (view.lob >= 0) lobAt ??= clock - view.lob; else lobAt = null;
+    if (armed && clock - armed.at > CONTACT.keep && !input.held[armed.kind]) armed = null;
+    const mine = view.players.find(p => p[0] === session.id)[2], bodies = view.players.map(p => (p[0] === session.id ? { ...me, id: p[0] } : { id: p[0], x: p[4] * flip, y: p[5], z: p[6] * flip }));
+    const falling = view.phase === 'rally' ? predictFall(ballState()) : null, receiver = falling && !view.served ? receiverOf(falling, bodies) : falling && Math.sign(falling.z) === Math.sign(flight.z) ? receiverOf(falling, bodies) : null, ready = falling && falling.z > 0 && !(view.served && flight.z < 0);
+    contact = ready ? comingContact(me, view.touches[mine]) : null;
+    if (contact && me.dive > 0) contact.kind = 'dive';
+    if (contact?.kind === 'spike' && armed?.kind === 'set') contact.kind = 'tip';
     const here = new Set(); seats = [];
-    for (const [id, name, team, bot, px, py, pz, pvx, pvz, action, , , falling] of view.players) {
+    for (const [id, name, team, bot, px, py, pz, pvx, pvz, action, , , down] of view.players) {
       const own = id === session.id, ally = team === self[2]; here.add(id);
       let seat = cast.get(id);
       if (seat && seat.ally !== ally) { seat.model.remove(); cast.delete(id); seat = null; }
       if (!seat) { seat = { ally, model: add({ id, name, jersey: ally ? BLUE : RED, shorts: ally ? NAVY : CHARCOAL, ghost: own }) }; cast.set(id, seat); }
-      const body = own ? me : { x: px * flip, y: py, z: pz * flip, vx: pvx * flip, vz: pvz * flip }, facing = body.z > 0 ? Math.PI : 0, serving = view.phase === 'serve' && view.server === id, ended = view.phase === 'point' || view.phase === 'over';
+      const body = own ? me : { x: px * flip, y: py, z: pz * flip, vx: pvx * flip, vz: pvz * flip }, facing = body.z > 0 ? Math.PI : 0, lift = body.y - (seat.height ?? 0), serving = view.phase === 'serve' && view.server === id, ended = view.phase === 'point' || view.phase === 'over';
       seat.team = team; seat.bot = bot; seat.place = { x: body.x, z: body.z, self: own, mate: ally };
+      seat.height = body.y;
+      const move = moveOf({ ...body, id }, team, own, own ? !!armed : bot || action, own ? !!contact : id === receiver);
+      if (own) myMove = move;
       const inAir = body.y > .12 && Math.abs(body.z) < BLOCK.near && view.phase === 'rally' && !view.served && !view.touches[team];
-      const state = { x: body.x, y: body.y, z: body.z, vx: body.vx, vz: body.vz, facing, mood: serving ? 'serve' : ended ? (team === view.lastWinner ? 'cheer' : 'sad') : 'play', charging: !!action || (own && toss !== null) || (serving && body.y > .05), blocking: inAir, diving: own ? me.dive > .2 : !!falling, away: Math.hypot(body.x - me.x, body.z - me.z), near: view.phase === 'rally' ? stanceFor(body, ball, flight) : null };
+      const state = { x: body.x, y: body.y, z: body.z, vx: body.vx, vz: body.vz, facing: own && !serving ? look.yaw + Math.PI : facing, mood: serving ? 'serve' : ended ? (team === view.lastWinner ? 'cheer' : 'sad') : 'play', charging: !!action, blocking: inAir, rising: lift > .002, diving: own ? me.dive > .2 : !!down, away: Math.hypot(body.x - me.x, body.z - me.z), move, ball: { x: ball.x, y: ball.y, z: ball.z } };
       seat.model.update(dt, state); seats.push({ id, state });
     }
     for (const [id, seat] of cast) if (!here.has(id)) { seat.model.remove(); cast.delete(id); }
@@ -247,17 +284,17 @@ export function volleyGame(hud, assets) {
 
   function moveMe(dt) {
     const taken = input.takeAim(dt);
-    look.yaw = clamp(look.yaw - taken.x * LOOK_SPEED, -LOOK_LIMIT.yaw, LOOK_LIMIT.yaw);
+    look.yaw = wrapAngle(look.yaw - taken.x * LOOK_SPEED);
     look.pitch = clamp(look.pitch - taken.z * LOOK_SPEED, LOOK_LIMIT.down, LOOK_LIMIT.up);
     if (glide) {
       glide.time += dt; const k = Math.min(1, glide.time / .5), ease = k * k * (3 - 2 * k);
-      me.x = glide.x + (glide.toX - glide.x) * ease; me.z = glide.z + (glide.toZ - glide.z) * ease; me.vx = (glide.toX - glide.x) * (1 - k) * 2; me.vz = (glide.toZ - glide.z) * (1 - k) * 2;
+      me.x = glide.x + (glide.toX - glide.x) * ease; me.z = glide.z + (glide.toZ - glide.z) * ease; look.yaw = wrapAngle(glide.yaw + glide.turn * ease); look.pitch = glide.pitch + (AIM_PITCH.start - glide.pitch) * ease; me.vx = (glide.toX - glide.x) * (1 - k) * 2; me.vz = (glide.toZ - glide.z) * (1 - k) * 2;
       if (k === 1) { glide = null; me.vx = me.vz = 0; }
       return;
     }
-    const move = view.phase === 'over' ? { x: 0, z: 0 } : input.move(), serving = myServe();
+    const pushed = input.move(), move = view.phase === 'over' ? { x: 0, z: 0 } : turned(pushed), serving = myServe();
     if (serving && toss) { const pose = tossPose(clock - toss.at); me.y = pose.y; me.z = pose.z; me.vx = 0; me.vz = pose.y > 0 ? -.4 : -JUMP_SERVE.run; return; }
-    if (serving) move.z = 0;
+    if (serving) move.z = 0; else if (armed || Math.hypot(pushed.x, pushed.z) < .2) meetBall(move, dt);
     const event = movePlayer(me, { x: move.x * (serving ? .5 : 1), z: move.z, jump: input.held.jump && !serving, dive: wish }, dt);
     if (wish) { wish = null; kickSand(me.x, me.z, 12, 1); shake = .4; }
     if (serving) { me.x = clamp(me.x, -3.6, 3.6); me.z = SERVE.spot; }
@@ -267,22 +304,46 @@ export function volleyGame(hud, assets) {
     if (me.y === 0 && speed > 1 && (stepDistance += speed * dt) > 1.35) { stepDistance = 0; sounds.play('step', .35 + Math.random() * .2, .9 + Math.random() * .3); kickSand(me.x, me.z, 2, .35); }
   }
 
+  function meetBall(move, dt) {
+    if (!contact || contact.time > ASSIST.time || me.dive > 0 || contact.kind === 'spike' && me.y === 0) return;
+    const ahead = AHEAD[{ bump: 'bump', finger: 'finger' }[contact.kind] ?? 'air'], dx = contact.x + Math.sin(look.yaw) * ahead - me.x, dz = Math.max(.4, contact.z + Math.cos(look.yaw) * ahead) - me.z, away = Math.hypot(dx, dz);
+    if (away > ASSIST.distance) return;
+    const pace = Math.min(away / Math.max(contact.time, .05), me.y > 0 ? ASSIST.air : ASSIST.ground), ease = Math.min(1, dt * 16);
+    move.x = dx / (away || 1) * pace / PLAYER.speed; move.z = dz / (away || 1) * pace / PLAYER.speed;
+    me.vx += (move.x * PLAYER.speed - me.vx) * ease; me.vz += (move.z * PLAYER.speed - me.vz) * ease;
+  }
+
   function moveCamera(dt) {
     const speed = Math.hypot(me.vx, me.vz), eyeY = me.y + EYE - crouch + Math.abs(Math.sin(stepDistance / 1.35 * Math.PI)) * .045 * Math.min(1, speed / 4);
     shake = Math.max(0, shake - dt * 2.4);
-    camera.position.set(me.x + Math.sin(clock * 71) * shake * .03, eyeY + Math.sin(clock * 57) * shake * .035, me.z);
+    leanIn(dt, eyeY);
+    camera.position.set(me.x + lunge.x + Math.sin(clock * 71) * shake * .03, eyeY + lunge.y + Math.sin(clock * 57) * shake * .035, me.z + lunge.z);
     followBall(dt, eyeY);
     camera.rotation.set(look.pitch + drift.pitch, look.yaw + drift.yaw, -me.vx * (me.dive > .2 ? .02 : .0035), 'YXZ'); camera.updateMatrixWorld(true);
     pointAim();
   }
+  function leanIn(dt, eyeY) {
+    wanted.set(0, 0, 0);
+    if (myMove?.point && !toss) {
+      wanted.set(myMove.point.x - me.x, clamp(myMove.point.y - eyeY, -.7, .7), myMove.point.z - me.z);
+      const away = wanted.length(), reach = LUNGE.reach[myMove.kind] ?? LUNGE.reach.other;
+      wanted.setLength(clamp(away - reach, 0, LUNGE.most) * stepOf(myMove.time)); wanted.y *= me.dive > 0 ? .3 : .15;
+      const ahead = -(myMove.point.x - me.x) * Math.sin(look.yaw) - (myMove.point.z - me.z) * Math.cos(look.yaw), low = myMove.kind === 'bump' || myMove.kind === 'dig';
+      const back = low ? clamp(LUNGE.room - ahead, 0, LUNGE.back) * stepOf(myMove.time) : 0;
+      wanted.x += Math.sin(look.yaw) * back; wanted.z += Math.cos(look.yaw) * back;
+    }
+    lunge.lerp(wanted, 1 - Math.exp(-dt * 22));
+  }
+  const glancing = () => myMove?.point && myMove.kind !== 'serve' && Math.abs(look.yaw) < AIM_YAW && myMove.time > -.45 && myMove.time < .1;
   function followBall(dt, eyeY) {
     let yaw = 0, pitch = 0;
     if (toss) pitch = clamp(Math.atan2(ball.y - eyeY, Math.max(.3, me.z - ball.z)) - .12, 0, TOSS_PITCH) - look.pitch;
+    else if (glancing()) { const angle = Math.atan2(myMove.point.y - eyeY - lunge.y, Math.max(.35, Math.hypot(myMove.point.x - me.x - lunge.x, myMove.point.z - me.z - lunge.z))) - look.pitch; pitch = clamp(angle - clamp(angle, -GLANCE.down, GLANCE.up), -GLANCE.most, GLANCE.most); }
     else if (settings.values.follow && view.phase === 'rally') {
       const dx = ball.x - me.x, dz = ball.z - me.z, away = Math.max(1, Math.hypot(dx, dz)), turn = Math.atan2(-dx, -dz) - look.yaw;
       yaw = clamp(Math.atan2(Math.sin(turn), Math.cos(turn)) * FOLLOW.share, -FOLLOW.yaw, FOLLOW.yaw); pitch = clamp((Math.atan2(ball.y - eyeY, away) - look.pitch) * FOLLOW.share, -FOLLOW.pitch, FOLLOW.pitch);
     }
-    const ease = 1 - Math.exp(-dt * (toss ? 9 : 5)); drift.yaw += (yaw - drift.yaw) * ease; drift.pitch += (pitch - drift.pitch) * ease;
+    const ease = 1 - Math.exp(-dt * (toss || glancing() ? 9 : 5)); drift.yaw += (yaw - drift.yaw) * ease; drift.pitch += (pitch - drift.pitch) * ease;
   }
   function sightPlace() {
     if (Math.abs(drift.yaw) + Math.abs(drift.pitch) < .002) return null;
@@ -290,22 +351,12 @@ export function volleyGame(hud, assets) {
     return { x: (seen.x + 1) * 50, y: (1 - seen.y) * 50 };
   }
   function pointAim() {
+    if (Math.abs(look.yaw) > AIM_YAW) return;
     const depth = clamp((look.pitch - AIM_PITCH.short) / (AIM_PITCH.deep - AIM_PITCH.short), 0, 1);
     aim.z = -1.4 + (-COURT.halfLength + .3 + 1.4) * depth;
     aim.x = clamp(me.x - Math.tan(look.yaw) * (me.z - aim.z), -COURT.halfWidth + .15, COURT.halfWidth - .15);
   }
 
-  function timeToReach(state) {
-    const ghost = { ...state }, own = view.touches[teamOfMe()], body = { x: me.x, y: me.y, z: me.z };
-    let vy = me.vy;
-    for (let time = 0; time < CUE.ahead; time += 1 / 60) {
-      if (ghost.z > (body.y > .2 ? -.25 : 0) && (own === 0 || ghost.vy < 0) && inReach(body, ghost)) return time;
-      if (stepBall(ghost, 1 / 60) === 'ground') return null;
-      if (body.y > 0) { vy -= GRAVITY / 60; body.y = Math.max(0, body.y + vy / 60); }
-      body.x += me.vx * .6 / 60; body.z += me.vz * .6 / 60;
-    }
-    return null;
-  }
   function showCue(time, exact) {
     cue.visible = time !== null; if (time === null) return;
     cue.position.copy(ball); cue.quaternion.copy(camera.quaternion); cue.scale.setScalar(1 + Math.max(0, time) * CUE.spread); cue.material.color.set(exact ? 0x5dff7a : 0xffffff);
@@ -320,20 +371,21 @@ export function volleyGame(hud, assets) {
       const color = !inside ? 0xff5a3c : mine ? (distance < 1 ? 0x5dff7a : 0xffd451) : 0xffffff;
       landing.position.x = closing.position.x = fall.x; landing.position.z = closing.position.z = fall.z; landing.material.color.set(color); closing.material.color.set(color); closing.scale.setScalar(.38 + fall.time * 1.1);
     }
-    const tossLeft = toss && toss.struck === null ? JUMP_SERVE.strike - (clock - toss.at) : null, contact = rally && mine && !served ? timeToReach(state) : null;
-    showCue(tossLeft ?? contact, tossLeft === null ? reach : Math.abs(tossLeft) <= JUMP_SERVE.window);
+    const tossLeft = toss && toss.struck === null ? JUMP_SERVE.strike - (clock - toss.at) : null, near = contact && contact.time < CUE.ahead && Math.hypot(contact.x - me.x, contact.z - me.z) < 2.4 ? contact.time : null, good = reach && near !== null && near < CONTACT.sharp;
+    showCue(tossLeft ?? near, tossLeft === null ? good : Math.abs(tossLeft) <= JUMP_SERVE.window);
     target.visible = view.phase !== 'over' && view.phase !== 'point'; target.position.x = aim.x; target.position.z = aim.z;
     const playing = view.phase === 'rally' || (view.phase === 'serve' && myServe());
     arc.visible = playing; if (playing) drawArc(reach || view.phase === 'serve' ? ball : { x: me.x, y: me.y + 2.1, z: me.z - .5 });
     screen.sight(view.phase !== 'over', sightPlace()); screen.ballMark(rally ? ballBearing() : null);
-    halo.visible = reach || (tossLeft !== null && Math.abs(tossLeft) <= JUMP_SERVE.window); if (halo.visible) { halo.position.copy(ball); halo.quaternion.copy(camera.quaternion); }
-    const stance = me.dive > .2 ? 'dive' : blocking() ? 'block' : me.y > .12 || toss ? 'wind' : rally && !served ? stanceFor(body, ball, flight) ?? 'rest' : myServe() ? (charge === null ? 'hold' : 'charge') : view.phase === 'point' && view.lastWinner === teamOfMe() ? 'joy' : 'rest';
-    crouch += ((me.dive > .2 ? 1.15 : stance === 'low' ? .2 : 0) - crouch) * Math.min(1, dt * (me.dive > .2 ? 12 : 8));
+    halo.visible = good || (tossLeft !== null && Math.abs(tossLeft) <= JUMP_SERVE.window); if (halo.visible) { halo.position.copy(ball); halo.quaternion.copy(camera.quaternion); }
+    const stance = me.dive > .2 ? 'slide' : me.dive > 0 ? 'push' : view.phase === 'serve' && myServe() ? 'hold' : view.phase === 'point' && view.lastWinner === teamOfMe() ? 'joy' : me.y > .12 && !myMove ? 'float' : 'rest';
+    const move = blocking() && myMove?.kind !== 'block' ? { kind: 'block', time: -.12 } : myMove, bend = move?.time < 0 ? { bump: .3, finger: .14 }[move.kind] ?? 0 : 0;
+    crouch += ((me.dive > .2 ? 1.15 : bend) - crouch) * Math.min(1, dt * (me.dive > .2 ? 12 : 10));
+    arms.update(dt, { stance, move, yaw: look.yaw, speed: Math.hypot(me.vx, me.vz) });
     input.setAirborne(me.y > .22 && view.phase === 'rally');
-    arms.update(dt, { stance, ball, speed: Math.hypot(me.vx, me.vz) });
     screen.meter(charge === null ? null : meterAt(Math.max(0, clock - charge)));
     screen.arrow(rally && mine && inside && !served && !reach && distance > 1.1 ? Math.atan2(meet.x - me.x, me.z - meet.z) + look.yaw : null);
-    screen.hint(hintFor({ rally, mine, inside, distance, served, reach, fall }));
+    screen.hint(hintFor({ rally, mine, inside, distance, served, reach: good, fall }));
     screen.radar({ ball, aim, landing: fall, players: [...cast.values()].map(seat => seat.place) });
   }
   function hintFor({ rally, mine, inside, distance, served, reach, fall }) {
@@ -381,6 +433,6 @@ export function volleyGame(hud, assets) {
     },
     resize(w, h) { camera.aspect = w / h; camera.fov = fovFor(); camera.updateProjectionMatrix(); },
     dispose() { disposed = true; session?.close(); clearCast(); input.dispose(); screen.dispose(); sounds.close(); if (world) scene.remove(world.root); },
-    debug: () => ({ phase, match: view?.phase, round, id: session?.id, online: session?.online, delay: session?.delay, score: view?.score, touches: view?.touches, server: view?.server, me: { ...me }, aim: { ...aim }, ball: ball.toArray(), flight: flight.toArray(), players: view?.players, charge, look: { ...look }, drift: { ...drift }, toss, paused, replaying: replay.active, streak: view?.streak, highlight: view?.highlight, room: session?.room, lesson: !!session?.lesson, cue: cue.visible ? cue.scale.x : null, dive: me.dive, calls: assets.renderer.info.render.calls, triangles: assets.renderer.info.render.triangles })
+    debug: () => ({ phase, match: view?.phase, round, id: session?.id, online: session?.online, delay: session?.delay, score: view?.score, touches: view?.touches, server: view?.server, me: { ...me }, aim: { ...aim }, ball: ball.toArray(), flight: flight.toArray(), players: view?.players, charge, look: { ...look }, drift: { ...drift }, toss, paused, replaying: replay.active, streak: view?.streak, highlight: view?.highlight, room: session?.room, lesson: !!session?.lesson, contact: contact && { time: contact.time, kind: contact.kind }, moves: seats.map(({ id, state }) => state.move && [id, state.move.kind, state.move.time, state.move.point?.toArray()]).filter(Boolean), cue: cue.visible ? cue.scale.x : null, dive: me.dive, calls: assets.renderer.info.render.calls, triangles: assets.renderer.info.render.triangles })
   };
 }

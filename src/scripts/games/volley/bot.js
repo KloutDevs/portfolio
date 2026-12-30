@@ -1,22 +1,23 @@
-import { BLOCK, COURT, DIVE, JUMP_SERVE, PLAYER, GRAVITY, SERVE, clamp, sideOf, isInside, predictFall, inReach, movePlayer } from './rules.js';
+import { AHEAD, BLOCK, COURT, DIVE, JUMP_SERVE, PLAYER, GRAVITY, SERVE, clamp, sideOf, isInside, predictFall, isContact, techniqueOf, contactAt, movePlayer } from './rules.js';
 
 const SPIKE_HEIGHT = 2.95;
 const SKILLS = {
   easy: { react: .52, jitter: .36, pace: .6, attack: .2, serveMiss: .16, smart: .05, quality: .25, sloppy: 2.5, block: 0, dive: 0, jumpServe: 0, tip: .04 },
-  normal: { react: .34, jitter: .26, pace: .74, attack: .5, serveMiss: .07, smart: .25, quality: .4, sloppy: 1.7, block: .15, dive: .3, jumpServe: .12, tip: .12 },
-  hard: { react: .2, jitter: .14, pace: .92, attack: .85, serveMiss: .05, smart: .7, quality: .55, sloppy: 1, block: .4, dive: .75, jumpServe: .45, tip: .2 }
+  normal: { react: .34, jitter: .26, pace: .74, attack: .5, serveMiss: .07, smart: .25, quality: .4, sloppy: 1.9, block: .15, dive: .3, jumpServe: .12, tip: .12 },
+  hard: { react: .2, jitter: .14, pace: .92, attack: .85, serveMiss: .05, smart: .7, quality: .55, sloppy: 1.15, block: .4, dive: .75, jumpServe: .45, tip: .2 }
 };
 
 export function createBot(random, levelOf) {
   let reactAt = 0, plan = 'return', offset = { x: 0, z: 0 }, serveAt = 0, leaves = false, edge = 0, dives = false, blocks = false, jumpServe = null, strikeError = 0;
   const skill = () => SKILLS[levelOf()] ?? SKILLS.normal;
 
-  function notice(time, lead) {
+  function notice(time, lead, length = 0) {
     const level = skill();
     edge = clamp(lead, -4, 4) / 4;
     reactAt = time + level.react + random() * level.jitter - edge * .12;
     plan = random() < level.attack + edge * .2 ? 'attack' : 'return';
-    offset = { x: (random() - .5) * level.sloppy, z: (random() - .5) * level.sloppy };
+    const spread = level.sloppy * Math.min(2, 1 + length / 26);
+    offset = { x: (random() - .5) * spread, z: (random() - .5) * spread };
     leaves = random() < .85; dives = random() < level.dive; blocks = random() < level.block;
   }
 
@@ -49,7 +50,7 @@ export function createBot(random, levelOf) {
   function guardNet(match, bot, side) {
     const attacker = match.players().filter(p => p.team !== bot.team).sort((a, b) => Math.abs(a.z) - Math.abs(b.z))[0], high = predictFall(match.ball, SPIKE_HEIGHT);
     if (!attacker || match.touches[1 - bot.team] < 1 || Math.abs(high.z) > 2.6) return null;
-    return { goal: { x: high.x * side, z: BLOCK.near - .9 }, jump: attacker.y > .3 && Math.abs(bot.x - high.x) < 1 && bot.z * side < BLOCK.near };
+    return { goal: { x: high.x * side, z: .7 }, jump: attacker.y > .3 && Math.abs(bot.x - high.x) < 1 && bot.z * side < BLOCK.near };
   }
 
   function play(match, bot, local, side) {
@@ -58,16 +59,16 @@ export function createBot(random, levelOf) {
     if (!mine) return (blocks && guardNet(match, bot, side)) || { goal: home };
     if (wide) return { goal: home };
     if (!takesBall(match, bot, landing)) return { goal: own ? { x: home.x, z: 3.4 } : home };
-    const team = match.players().filter(p => p.team === bot.team).length, attacking = own > 0 && plan === 'attack', meet = predictFall(ball, attacking ? SPIKE_HEIGHT : 1.3), drift = own === 0 ? 1 : .25;
-    const goal = { x: meet.x * side + offset.x * drift, z: meet.z * side + offset.z * drift + (attacking ? .35 : 0) }, action = { goal };
+    const team = match.players().filter(p => p.team === bot.team).length, attacking = own > 0 && plan === 'attack', meet = attacking ? predictFall(ball, SPIKE_HEIGHT) : contactAt({ x: bot.x, y: 0, z: bot.z }, ball) ?? predictFall(ball, 1.3), drift = own === 0 ? 1 : .25;
+    const goal = { x: meet.x * side + offset.x * drift, z: meet.z * side + offset.z * drift + AHEAD[attacking ? 'air' : techniqueOf(bot, ball)] }, action = { goal };
     const near = Math.hypot(goal.x - local.x, goal.z - local.z) < 1;
     if (attacking && near && bot.y === 0 && ball.vy < 0) action.jump = meet.time < PLAYER.jump / GRAVITY - .04 && ball.y > SPIKE_HEIGHT;
     const away = { x: landing.x * side - local.x, z: landing.z * side - local.z }, gap = Math.hypot(away.x, away.z);
     if (dives && own === 0 && landing.time < .42 && gap < DIVE.reach + 1.9 && gap - PLAYER.reach > PLAYER.speed * skill().pace * landing.time && match.dive(bot)) { dives = false; action.dive = away; }
-    if (match.canTouch(bot) && inReach(bot, ball)) {
+    if (match.canTouch(bot) && isContact(bot, ball)) {
       const { quality } = skill(), falling = ball.vy < 0 || own === 0, lifts = own === 0 && (team > 1 || plan === 'attack');
       if (attacking && bot.y > .3) match.touch(bot, random() < skill().tip ? 'set' : 'hit', quality + .15 + random() * .4, chooseTarget(match, bot));
-      else if (falling && ball.y < (own === 0 ? 1.7 : 1.9)) match.touch(bot, lifts ? 'set' : 'hit', quality + random() * .5, chooseTarget(match, bot));
+      else if (falling && !(attacking && bot.y > 0)) match.touch(bot, lifts ? 'set' : 'hit', quality + random() * .5, chooseTarget(match, bot));
     }
     return action;
   }

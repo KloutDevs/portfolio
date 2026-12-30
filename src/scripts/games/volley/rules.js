@@ -4,7 +4,10 @@ export const PLAYER = { speed: 6.4, jump: 4.5, eye: 1.7, reach: 1.3, high: 2.7, 
 export const SERVE = { spot: 8.5, sweet: .72, window: .08, tap: .14 };
 export const MATCH = { points: 11, cap: 15, touches: 3, maxPlayers: 10, pause: 2.4 };
 export const DIVE = { time: .95, slide: .36, speed: 7.8, reach: 1.65, high: 1.3, active: .5, rest: 1.25 };
-export const BLOCK = { width: .72, depth: .75, near: 1.8, high: 2.85, low: 2.15, jump: .25 };
+export const BLOCK = { width: .72, gap: .8, near: 1.6, high: 2.6, low: 2.15, jump: .25 };
+export const CONTACT = { bump: 1.12, finger: 1.84, air: 2.03, near: .85, fast: 6.5, sharp: .2, early: .45, keep: .5 };
+export const AHEAD = { bump: .56, finger: .46, air: .52 };
+export const LOB = { time: .32, lift: 3.8, height: 2.06, ahead: .56 };
 export const JUMP_SERVE = { takeoff: .62, strike: 1.07, window: .07, earliest: .5, limit: 1.9, run: .35, height: 3.05, lift: 6.93, speed: 21 };
 export const REPLAY = { delay: 1.2, before: 2.2, after: .25, rate: .5, pause: 6.4 };
 export const LEVELS = ['easy', 'normal', 'hard'];
@@ -110,7 +113,7 @@ export function tossPose(age) {
   const air = age - JUMP_SERVE.takeoff, run = Math.min(1, age / JUMP_SERVE.strike);
   return {
     y: air > 0 ? Math.max(0, PLAYER.jump * air - GRAVITY * air * air / 2) : 0, vy: PLAYER.jump - GRAVITY * air, z: SERVE.spot - JUMP_SERVE.run * run,
-    ballY: Math.max(BALL_RADIUS, 1.36 + JUMP_SERVE.lift * age - GRAVITY * age * age / 2), ballZ: SERVE.spot - .66 - .52 * run
+    ballY: Math.max(BALL_RADIUS, 1.36 + JUMP_SERVE.lift * age - GRAVITY * age * age / 2), ballZ: SERVE.spot - .66 - .2 * run
   };
 }
 
@@ -118,6 +121,29 @@ export function inReach(player, ball, diving = false) {
   const height = ball.y - player.y;
   if (diving) return height < DIVE.high && Math.hypot(ball.x - player.x, ball.z - player.z) < DIVE.reach;
   return height > PLAYER.low && height < PLAYER.high && Math.hypot(ball.x - player.x, ball.z - player.z) < PLAYER.reach;
+}
+
+export const techniqueOf = (player, ball) => (player.y > .22 ? 'air' : Math.hypot(ball.vx, ball.vz) > CONTACT.fast ? 'bump' : 'finger');
+
+export function isContact(player, ball) {
+  if (!inReach(player, ball)) return false;
+  const dx = ball.x - player.x, dz = ball.z - player.z, flat = Math.hypot(dx, dz), leaving = dx * ball.vx + dz * ball.vz > 0;
+  if (leaving && flat > CONTACT.near) return true;
+  const spare = ball.y - player.y - CONTACT[techniqueOf(player, ball)];
+  return spare <= 0 && (flat <= CONTACT.near || spare < -.4);
+}
+
+export function contactAt(player, ball, ahead = 1.3) {
+  const ghost = { ...ball }, body = { x: player.x, y: player.y, z: player.z };
+  let lift = player.vy || 0;
+  for (let time = 0; time < ahead; time += 1 / 60) {
+    const technique = techniqueOf(body, ghost), dx = ghost.x - body.x, dz = ghost.z - body.z, flat = Math.hypot(dx, dz);
+    const passing = technique === 'bump' && flat < PLAYER.reach && dx * ghost.vx + dz * ghost.vz > -.4 && ghost.y - body.y < 2;
+    if (passing || (ghost.vy < 0 && ghost.y - body.y <= CONTACT[technique])) return { time, x: ghost.x, y: ghost.y, z: ghost.z, technique };
+    if (stepBall(ghost, 1 / 60) === 'ground') return null;
+    if (body.y > 0) { lift -= GRAVITY / 60; body.y = Math.max(0, body.y + lift / 60); }
+  }
+  return null;
 }
 
 export const meterAt = seconds => { const phase = (seconds * .85) % 2; return phase < 1 ? phase : 2 - phase; };

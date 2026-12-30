@@ -1,29 +1,41 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { GRIP, frameOf, holdOf } from './moves.js';
 
-const vec = (x, y, z) => new THREE.Vector3(x, y, z), UPPER = .29, FORE = .26;
+const vec = (x, y, z) => new THREE.Vector3(x, y, z), UP = vec(0, 1, 0), UPPER = .29, FORE = .26, SHRUG = .24;
 const SHAPES = {
-  rest: { r: [[.29, -.3, -.4], [-.3, .35, -1], [.55, .8, .2], .55, .1] },
-  hidden: { r: [[.34, -.62, -.3], [-.2, .1, -1], [.55, .8, .2], .5, .1] },
-  low: { r: [[.05, -.25, -.47], [-.12, -.12, -1], [.95, .28, 0], 1.25, 0] },
-  lowEnd: { r: [[.05, -.13, -.5], [-.12, .16, -1], [.95, .28, 0], 1.25, 0] },
-  high: { r: [[.14, .03, -.47], [-.34, 1, -.2], [.3, .15, 1], .38, .3] },
-  highEnd: { r: [[.12, .12, -.52], [-.12, 1, -.5], [.15, .5, 1], .12, .22] },
-  wind: { r: [[.27, .06, -.34], [.1, 1, .35], [.1, -.3, 1], .22, .16], l: [[.2, .0, -.5], [-.1, 1, -.55], [.4, .4, 1], .2, .12] },
-  swing: { r: [[.07, .13, -.52], [-.05, .55, -1], [0, 1, .5], .1, .18], l: [[.24, -.22, -.4], [-.2, .4, -1], [.6, .8, .2], .6, .1] },
-  swingEnd: { r: [[-.12, -.27, -.42], [-.45, -.6, -1], [.2, 1, -.4], .25, .1], l: [[.27, -.32, -.36], [-.2, .3, -1], [.6, .8, .2], .6, .1] },
-  hold: { r: [[.25, -.22, -.44], [-.3, .4, -1], [.6, .7, .3], .4, .14], l: [[.165, -.43, -.46], [.02, .12, -1], [-.05, -1, -.1], .22, .2] },
-  charge: { r: [[.27, .06, -.34], [.1, 1, .35], [.1, -.3, 1], .22, .16], l: [[.165, -.43, -.46], [.02, .12, -1], [-.05, -1, -.1], .22, .2] },
-  block: { r: [[.17, .2, -.44], [-.06, 1, -.16], [.1, .1, 1], .06, .34] },
-  dive: { r: [[.1, .02, -.54], [-.1, .1, -1], [.35, 1, .1], .12, .16] },
-  joy: { r: [[.24, .06, -.42], [-.05, 1, -.1], [.9, .1, .4], 1.5, 0] }
+  rest: { r: [[.27, -.31, -.38], [-.3, .4, -1], [.55, .8, .2], .6, .1] },
+  gather: { r: [[.33, -.52, -.08], [.05, -.75, -.5], [.9, .1, .2], .5, .08] },
+  float: { r: [[.3, -.16, -.4], [-.15, .7, -1], [.5, .5, .4], .5, .14] },
+  hold: { r: [[.27, -.24, -.42], [-.3, .45, -1], [.6, .7, .3], .45, .14], l: [[.165, -.43, -.46], [.02, .12, -1], [-.05, -1, -.1], .22, .2] },
+  offer: { r: [[.3, -.08, -.26], [.05, 1, -.1], [.2, -.1, 1], .35, .16], l: [[.13, -.02, -.52], [-.05, .5, -1], [-.05, -1, -.5], .16, .22] },
+  joy: { r: [[.24, .06, -.42], [-.05, 1, -.1], [.9, .1, .4], 1.5, 0] },
+  slide: { r: [[.11, .0, -.54], [-.1, .1, -1], [.35, 1, .1], .14, .16] },
+  push: { r: [[.2, -.36, -.36], [-.05, -.5, -1], [.3, .8, -.4], .3, .16] },
+  bump: {
+    platform: { r: [[.05, -.33, -.45], [-.1, -.2, -1], [.92, .38, 0], 1.25, 0] }, load: { r: [[.05, -.37, -.44], [-.1, -.24, -1], [.92, .38, 0], 1.25, 0] },
+    hit: { r: [[.05, -.28, -.48], [-.1, -.1, -1], [.92, .38, 0], 1.25, 0] }, lift: { r: [[.05, -.11, -.5], [-.1, .22, -1], [.92, .38, 0], 1.2, 0] }
+  },
+  finger: {
+    raise: { r: [[.18, -.04, -.36], [-.3, 1, -.25], [.45, .15, 1], .5, .34] }, load: { r: [[.175, .0, -.3], [-.34, 1, -.05], [.45, .1, 1], .56, .4] },
+    hit: { r: [[.165, .05, -.36], [-.36, 1, -.3], [.4, .2, 1], .42, .38] }, push: { r: [[.16, .17, -.47], [.05, .75, -.85], [.1, .9, .6], .1, .3] }
+  },
+  spike: {
+    rise: { r: [[.29, .02, -.36], [.0, 1, -.15], [.1, -.1, 1], .3, .16], l: [[.2, .04, -.48], [-.1, 1, -.5], [.4, .4, 1], .22, .14] },
+    cock: { r: [[.36, .1, -.1], [.15, 1, .55], [.1, -.45, 1], .28, .18], l: [[.13, .14, -.5], [-.05, 1, -.6], [.4, .5, 1], .15, .14] },
+    whip: { r: [[.25, .2, -.2], [.05, .8, .5], [.0, -.4, 1], .2, .2], l: [[.22, -.1, -.42], [-.2, .5, -1], [.6, .8, .2], .5, .1] },
+    hit: { r: [[.08, .2, -.46], [0, .8, -.75], [0, .75, .75], .1, .2], l: [[.24, -.24, -.36], [-.3, .3, -1], [.6, .8, .2], .7, .1] },
+    snap: { r: [[-.02, -.08, -.53], [-.12, -.55, -1], [.08, 1, -.55], .2, .12], l: [[.27, -.34, -.3], [-.3, .2, -1], [.6, .8, .2], .7, .1] },
+    wrap: { r: [[-.17, -.36, -.36], [-.55, -.7, -.7], [.3, .9, -.5], .4, .1], l: [[.29, -.36, -.3], [-.2, .2, -1], [.6, .8, .2], .65, .1] }
+  },
+  block: {
+    squat: { r: [[.2, -.12, -.32], [-.05, 1, -.25], [.1, .25, 1], .3, .24] }, wall: { r: [[.15, .19, -.44], [-.06, 1, -.2], [.1, .2, 1], .06, .36] },
+    hit: { r: [[.13, .2, -.5], [-.06, 1, -.4], [.05, .4, 1], .05, .38] }, press: { r: [[.13, .14, -.54], [-.06, .7, -.95], [.05, .9, .65], .1, .34] }
+  }
 };
-const ACTIONS = {
-  bump: [[0, 'low'], [.02, 'lowEnd'], [.26, 'lowEnd']], dig: [[0, 'low'], [.02, 'lowEnd'], [.26, 'lowEnd']],
-  finger: [[0, 'high'], [.02, 'highEnd'], [.24, 'highEnd']], set: [[0, 'high'], [.02, 'highEnd'], [.28, 'highEnd']],
-  spike: [[0, 'swing'], [.11, 'swingEnd'], [.34, 'swingEnd']], serve: [[0, 'swing'], [.13, 'swingEnd'], [.38, 'swingEnd']], block: [[0, 'block'], [.34, 'block']], dive: [[0, 'dive'], [.3, 'dive']], tip: [[0, 'highEnd'], [.08, 'high'], [.3, 'high']],
-  miss: [[0, 'swing'], [.1, 'swingEnd'], [.24, 'swingEnd']]
-};
+SHAPES.serve = { ...SHAPES.spike, hold: SHAPES.hold, offer: SHAPES.offer };
+SHAPES.tip = { ...SHAPES.spike, hit: { r: [[.08, .17, -.44], [0, 1, -.35], [0, .3, 1], .3, .3], l: SHAPES.spike.hit.l }, flick: { r: [[.06, .15, -.52], [0, .5, -1], [0, 1, .4], .14, .26], l: SHAPES.spike.hit.l } };
+SHAPES.dive = { reach: SHAPES.slide, hit: { r: [[.07, -.06, -.54], [-.1, .05, -1], [.6, .8, 0], .7, .04] }, scoop: { r: [[.08, .06, -.54], [-.1, .4, -1], [.6, .8, 0], .6, .06] } };
 
 export function makeArms(models, camera, tint) {
   const body = new THREE.Group(), basis = new THREE.Matrix4(), side = vec(0, 0, 0), lift = vec(0, 0, 0), back = vec(0, 0, 0);
@@ -36,14 +48,16 @@ export function makeArms(models, camera, tint) {
     root.traverse(o => { if (o.isBone) bones[o.name.slice(5, -2)] = o; if (o.isMesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = false; if (o.material.name === 'jersey') { o.material = o.material.clone(); o.material.color.set(tint); } } });
     for (const [name, bone] of Object.entries(bones)) rest[name] = { before: bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert(), after: bone.getWorldQuaternion(new THREE.Quaternion()) };
     root.position.set(sign * .2, -.31, .04); body.add(root);
-    const start = SHAPES.hidden.r;
-    return { root, bones, rest, sign, spot: vec(sign * start[0][0], start[0][1], start[0][2]), direction: vec(...start[1]), up: vec(...start[2]), curl: .5, spread: .1 };
+    const home = root.position.clone();
+    const start = SHAPES.rest.r;
+    return { root, home, bones, rest, sign, spot: vec(sign * start[0][0], start[0][1], start[0][2]), direction: vec(...start[1]), up: vec(...start[2]), curl: .5, spread: .1 };
   }
   const arms = [build('r', 1), build('l', -1)];
   const set = (arm, name, q) => arm.bones[name].quaternion.copy(arm.rest[name].before).multiply(q).multiply(arm.rest[name].after);
   const axis = { x: vec(1, 0, 0), y: vec(0, 1, 0) }, spin = (a, angle) => new THREE.Quaternion().setFromAxisAngle(axis[a], angle);
 
   function solve(arm) {
+    const need = arm.spot.clone().sub(arm.home), short = Math.max(0, need.length() - UPPER - FORE + .02); arm.root.position.copy(arm.home).addScaledVector(need.normalize(), Math.min(short, SHRUG));
     const reach = arm.spot.clone().sub(arm.root.position), length = Math.min(UPPER + FORE - .012, Math.max(.12, reach.length())); reach.setLength(length);
     const along = reach.clone().normalize(), bend = (UPPER ** 2 + length ** 2 - FORE ** 2) / (2 * UPPER * length), hint = vec(arm.sign * .75, -1, .1);
     hint.addScaledVector(along, -hint.dot(along)).normalize();
@@ -54,24 +68,32 @@ export function makeArms(models, camera, tint) {
     set(arm, 'thumb_a', spin('y', arm.sign * (arm.spread - arm.curl * .3)).multiply(spin('x', -arm.curl * .25))); set(arm, 'thumb_b', spin('y', -arm.sign * arm.curl * .4));
   }
 
-  let action = null, elapsed = 0, step = 0;
-  const local = vec(0, 0, 0), goal = vec(0, 0, 0);
+  let step = 0, clock = 0;
+  const local = vec(0, 0, 0), goal = vec(0, 0, 0), direction = vec(0, 0, 0), up = vec(0, 0, 0), grip = vec(0, 0, 0), turn = new THREE.Quaternion();
+  const partOf = (shape, sign) => (sign < 0 && shape.l) || shape.r;
   return {
     body,
-    play(kind) { if (ACTIONS[kind]) { action = ACTIONS[kind]; elapsed = 0; } },
     update(dt, state) {
-      elapsed += dt; step += state.speed * dt * 2.3;
-      if (action && elapsed > action.at(-1)[0]) action = null;
-      const shape = SHAPES[action ? action.findLast(([at]) => elapsed >= at)[1] : state.stance], rate = Math.min(1, dt * (action ? 30 : 13)), pace = Math.min(1, state.speed / 5);
-      let pull = 0;
-      if (state.ball && (state.stance === 'low' || state.stance === 'high')) { local.copy(state.ball); camera.worldToLocal(local); pull = Math.max(0, 1 - local.length() / 1.7) * .42; local.clampLength(0, .62); }
+      clock += dt; step += state.speed * dt * 2.3;
+      const { move } = state, stance = SHAPES[state.stance] ?? SHAPES.rest, pace = Math.min(1, state.speed / 5);
+      let first = stance, second = stance, blend = 0, hold = null, weight = 0;
+      if (move) {
+        const frame = frameOf(move.kind, move.time), pick = part => SHAPES[frame.family][part] ?? SHAPES[part === 'gather' ? 'gather' : 'rest'];
+        first = pick(frame.first); second = pick(frame.second); blend = frame.blend;
+        if (move.point) { hold = GRIP[frame.family]; weight = holdOf(move.time); camera.worldToLocal(local.copy(move.point)); turn.copy(camera.getWorldQuaternion(turn)).invert(); }
+      }
+      const rate = 1 - Math.exp(-dt * (move ? 30 + weight * 60 : 11));
       for (const arm of arms) {
-        const [spot, direction, up, curl, spread] = (arm.sign < 0 && shape.l) || shape.r;
-        goal.set(arm.sign * spot[0], spot[1], spot[2]);
-        if (pull) goal.lerp(vec(local.x + arm.sign * spot[0], local.y - (state.stance === 'low' ? .1 : .16), local.z), pull);
-        goal.x += Math.sin(step) * .012 * pace; goal.y += Math.sin(step * 2 + (arm.sign > 0 ? 0 : .6)) * .016 * pace + Math.sin(performance.now() / 700) * .004;
-        arm.spot.lerp(goal, rate); arm.direction.lerp(vec(arm.sign * direction[0], direction[1], direction[2]), rate); arm.up.lerp(vec(arm.sign * up[0], up[1], up[2]), rate);
-        arm.curl += (curl - arm.curl) * rate; arm.spread += (spread - arm.spread) * rate;
+        const a = partOf(first, arm.sign), b = partOf(second, arm.sign), mixed = (part, axis) => a[part][axis] + (b[part][axis] - a[part][axis]) * blend;
+        goal.set(arm.sign * mixed(0, 0), mixed(0, 1), mixed(0, 2)); direction.set(arm.sign * mixed(1, 0), mixed(1, 1), mixed(1, 2)).normalize(); up.set(arm.sign * mixed(2, 0), mixed(2, 1), mixed(2, 2)).normalize();
+        goal.x += Math.sin(step) * .016 * pace; goal.y += Math.sin(step * 2 + (arm.sign > 0 ? 0 : .6)) * .02 * pace + Math.sin(clock * 1.5) * .005;
+        const own = hold?.both ?? (arm.sign > 0 ? hold?.right : null);
+        if (own && weight > 0) {
+          grip.set(arm.sign * own.side, own.up, -own.ahead).applyAxisAngle(UP, state.yaw).applyQuaternion(turn).add(local); goal.lerp(grip, weight);
+          grip.set(arm.sign * own.point[0], own.point[1], -own.point[2]).normalize().applyAxisAngle(UP, state.yaw).applyQuaternion(turn); direction.lerp(grip, weight * .85);
+        }
+        arm.spot.lerp(goal, rate); arm.direction.lerp(direction, rate); arm.up.lerp(up, rate);
+        arm.curl += (a[3] + (b[3] - a[3]) * blend - arm.curl) * rate; arm.spread += (a[4] + (b[4] - a[4]) * blend - arm.spread) * rate;
         solve(arm);
       }
     }

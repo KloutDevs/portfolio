@@ -1,4 +1,4 @@
-import { BLOCK, DIVE, JUMP_SERVE, LEVELS, MATCH, REPLAY, SERVE, PLAYER, TICK, clamp, sideOf, isInside, stepBall, bounceBall, launchArc, launchSpike, inReach, formation, tossPose } from './rules.js';
+import { BLOCK, CONTACT, DIVE, JUMP_SERVE, LEVELS, LOB, MATCH, REPLAY, SERVE, PLAYER, TICK, clamp, sideOf, isInside, stepBall, bounceBall, launchArc, launchSpike, inReach, isContact, techniqueOf, formation, tossPose } from './rules.js';
 import { createBot } from './bot.js';
 
 const TEAM_SIZE = 2, FIRST_BOT = -10, COACH = 'Entrenador', BOT_NAMES = ['Bot Ola', 'Bot Sol', 'Bot Mar', 'Bot Sal'];
@@ -6,11 +6,11 @@ const THRILLS = { spike: 2, block: 3, tip: 2, jump: 3, dive: 2.5 };
 
 export function createMatch({ emit, random = Math.random, serveLimit = Infinity, restartAfter = Infinity, level = 'normal', duos = false, drill = false }) {
   const roster = new Map(), ball = { x: 0, y: 1, z: 8, vx: 0, vy: 0, vz: 0 };
-  let nextOrder = 1, pending = 0, wait = 0, lastTouch = null, touchAt = 0, served = false, tossAt = null, feed = null, rally = { touches: 0, thrill: 0, finish: '' }, calm = 2, highlight = false;
+  let nextOrder = 1, pending = 0, wait = 0, lastTouch = null, touchAt = 0, served = false, tossAt = null, lob = null, feed = null, rally = { touches: 0, thrill: 0, finish: '' }, calm = 2, highlight = false;
   const turns = [0, 0], streak = { team: -1, count: 0 }, skipped = new Set();
   const match = {
     time: 0, round: 0, phase: 'idle', score: [0, 0], touches: [0, 0], server: null, winner: -1, ball, level,
-    players: () => [...roster.values()], canTouch, touch, serve, join, leave, report, press, release, step, snapshot, restart, dive, startToss, skip, practise,
+    players: () => [...roster.values()], canTouch, touch, serve: throwUp, join, leave, report, press, release, step, snapshot, restart, dive, startToss, skip, practise,
     setLevel(value) { if (LEVELS.includes(value)) match.level = value; },
     get lastTouch() { return lastTouch; }, get tossAge() { return tossAt === null ? null : match.time - tossAt; }, get humans() { return humans().length; }
   };
@@ -84,7 +84,7 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
     balance(); fillWithBots();
     const candidates = teamOf(team).sort((a, b) => a.order - b.order);
     match.server = candidates[turns[team] % candidates.length]; match.phase = 'serve'; match.touches = [0, 0]; match.round++;
-    wait = 0; lastTouch = null; served = false; tossAt = null; highlight = false; skipped.clear(); rally = { touches: 0, thrill: 0, finish: '' };
+    wait = 0; lastTouch = null; served = false; tossAt = lob = null; highlight = false; skipped.clear(); rally = { touches: 0, thrill: 0, finish: '' };
     for (const p of match.players()) { place(p, p === match.server); p.bot?.rest(); }
     carryBall();
     emit({ t: 'serve', id: match.server.id, team });
@@ -94,10 +94,10 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
     Object.assign(ball, { x: p.x - .17 * side, y: 1.36, z: p.z - .66 * side, vx: 0, vy: 0, vz: 0 });
   }
   const lead = () => match.score[humans()[0]?.team ?? 0] - match.score[1 - (humans()[0]?.team ?? 0)];
-  function alertBots(from) { for (const p of match.players()) if (p.bot && p !== from) p.bot.notice(match.time, lead()); }
+  function alertBots(from) { for (const p of match.players()) if (p.bot && p !== from) p.bot.notice(match.time, lead(), rally.touches); }
 
   function startToss(player) {
-    if (match.phase !== 'serve' || player !== match.server || tossAt !== null || player.action) return;
+    if (match.phase !== 'serve' || player !== match.server || tossAt !== null || lob || player.action) return;
     tossAt = match.time;
     emit({ t: 'toss', id: player.id });
   }
@@ -106,6 +106,16 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
     p.y = pose.y; p.z = side * pose.z;
     Object.assign(ball, { x: p.x - .17 * side, y: pose.ballY, z: side * pose.ballZ, vx: 0, vy: 0, vz: 0 });
     if (age > JUMP_SERVE.limit) award(1 - p.team, 'toss', p);
+  }
+  function throwUp(player, aim, power) {
+    if (match.phase !== 'serve' || player !== match.server || lob) return;
+    if (tossAt !== null) return serve(player, aim, power);
+    lob = { at: match.time, aim: player.bot ? aim : null, power };
+  }
+  function followLob() {
+    const p = match.server, side = sideOf(p.team), age = match.time - lob.at;
+    ball.y = 1.36 + LOB.lift * age - 5 * age * age; ball.vy = 0; ball.x = p.x - .17 * side * (1 - age); ball.z = p.z - LOB.ahead * side;
+    if (age >= LOB.time) serve(p, lob.aim ?? p.aim, lob.power);
   }
   function serve(player, aim, power) {
     if (match.phase !== 'serve' || player !== match.server) return;
@@ -118,15 +128,15 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
       factor = Math.abs(miss) <= JUMP_SERVE.window ? 1 : 1 - (miss - Math.sign(miss) * JUMP_SERVE.window) * 2.2;
     } else {
       const miss = power - SERVE.sweet;
-      ball.y = 2.35; ball.z = player.z - .45 * side;
+      ball.y = LOB.height; ball.z = player.z - LOB.ahead * side;
       launchArc(ball, aim.x, aim.z, 3.9);
       factor = 1 + (Math.abs(miss) <= SERVE.window ? 0 : (miss - Math.sign(miss) * SERVE.window) * .55);
     }
     ball.vx *= factor; ball.vy *= factor; ball.vz *= factor;
-    match.phase = 'rally'; match.touches = [0, 0]; match.touches[player.team] = MATCH.touches; lastTouch = player; touchAt = match.time; served = true; tossAt = null; player.action = null; player.cooldown = .6;
+    match.phase = 'rally'; match.touches = [0, 0]; match.touches[player.team] = MATCH.touches; lastTouch = player; touchAt = match.time; served = true; tossAt = lob = null; player.action = null; player.cooldown = .6;
     rally.finish = jumped ? 'jump' : 'serve';
     alertBots(player);
-    emit({ t: 'touch', id: player.id, kind: 'serve', jumped, perfect: factor === 1, team: player.team });
+    emit({ t: 'touch', at: [ball.x, ball.y, ball.z], id: player.id, kind: 'serve', jumped, perfect: factor === 1, team: player.team });
   }
   function canTouch(player) {
     if (match.phase !== 'rally' || player.cooldown > 0) return false;
@@ -141,7 +151,7 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
     match.touches[team]++; served = false; rally.touches++; lastTouch = player; touchAt = match.time; player.cooldown = .35;
     for (const mate of teamOf(team)) mate.action = null;
     if (match.touches[team] > MATCH.touches) return award(1 - team, 'touches', player);
-    const height = ball.y - player.y, high = player.y > .22 && ball.y > 2.3, last = match.touches[team] === MATCH.touches;
+    const height = ball.y - player.y, high = player.y > .22 && ball.y > 2.2, last = match.touches[team] === MATCH.touches;
     if (wanted === 'block') return block(player, quality);
     let kind = high ? 'spike' : height > 1.55 ? 'finger' : 'bump';
     if (high && rivalBall && Math.abs(ball.z) < 1.1) kind = 'block';
@@ -162,7 +172,7 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
     else launchArc(ball, aim.x + dx * .8, aim.z + dz * .8, 5 - quality * 1.3);
     rally.finish = kind;
     if (rivalBall || !lifting) alertBots(player);
-    emit({ t: 'touch', id: player.id, kind, perfect: quality > .92, team });
+    emit({ t: 'touch', at: [ball.x, ball.y, ball.z], id: player.id, kind, perfect: quality > .92, team });
   }
   function block(player, quality) {
     const side = sideOf(player.team), clean = quality > .4;
@@ -170,7 +180,7 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
     else launchArc(ball, clamp(ball.x + (random() - .5) * 2, -3.6, 3.6), side * (2.4 + random() * 1.6), 4.8);
     rally.finish = 'block';
     alertBots(null);
-    emit({ t: 'touch', id: player.id, kind: 'block', perfect: clean, team: player.team });
+    emit({ t: 'touch', at: [ball.x, ball.y, ball.z], id: player.id, kind: 'block', perfect: clean, team: player.team });
   }
   function dive(player) {
     if (match.phase !== 'rally' || player.y > .1 || match.time - player.divedAt < DIVE.rest) return false;
@@ -198,7 +208,7 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
     match.phase = 'rally'; ball.y = 2.1; lastTouch = attack ? { id: -2, team: 0 } : coach; touchAt = match.time;
     match.touches = [attack ? 1 : 0, 0];
     if (attack) launchArc(ball, .2, 1.9, 6.6); else launchArc(ball, clamp(player.x + (random() - .5) * 1.6, -3, 3), 4.7, 5.6);
-    emit({ t: 'touch', id: coach.id, kind: 'finger', perfect: false, team: 1 });
+    emit({ t: 'touch', at: [ball.x, ball.y, ball.z], id: coach.id, kind: 'finger', perfect: false, team: 1 });
   }
   function award(team, reason, by) {
     if (drill) { match.phase = 'point'; wait = 0; pending = team; return emit({ t: 'landed', team, reason, id: by?.id ?? -1 }); }
@@ -217,11 +227,14 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
     award(1 - side, served && side !== last ? 'ace' : 'floor', lastTouch);
   }
 
-  const timing = age => (age < .17 ? 1 : age < .5 ? 1 - (age - .17) * 1.4 : .42);
+  function timing(player) {
+    const age = match.time - player.action.at, late = age < .05 ? Math.max(0, CONTACT[techniqueOf(player, ball)] - .12 - (ball.y - player.y)) : 0;
+    return clamp(1 - Math.max(0, age - CONTACT.sharp) * 1.8 - late * .9, .42, 1);
+  }
   function resolveBlocks() {
     for (const p of match.players()) {
       const side = sideOf(p.team);
-      if (served || p.y < BLOCK.jump || match.touches[p.team] || p.z * side > BLOCK.near || ball.vz * side < 2 || Math.abs(ball.z) > BLOCK.depth || !canTouch(p)) continue;
+      if (served || p.y < BLOCK.jump || match.touches[p.team] || p.z * side > BLOCK.near || ball.vz * side < 2 || Math.abs(p.z - ball.z) > BLOCK.gap || Math.abs(ball.z) > 1.1 || !canTouch(p)) continue;
       const wide = Math.abs(ball.x - p.x);
       if (wide < BLOCK.width && ball.y > BLOCK.low && ball.y < p.y + BLOCK.high) return touch(p, 'block', 1 - wide / BLOCK.width, p.aim);
     }
@@ -232,9 +245,8 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
   function resolveActions() {
     for (const p of match.players()) {
       if (p.bot || !p.action) continue;
-      const age = match.time - p.action.at;
-      if (!p.action.held && age > .32) { p.action = null; continue; }
-      if (match.phase === 'rally' && canTouch(p) && inReach(p, ball)) { touch(p, p.action.kind, timing(age), p.aim); return; }
+      if (!p.action.held && match.time - p.action.at > CONTACT.keep) { p.action = null; continue; }
+      if (match.phase === 'rally' && canTouch(p) && isContact(p, ball)) { touch(p, p.action.kind, timing(p), p.aim); return; }
     }
   }
   function report(id, state) {
@@ -250,7 +262,7 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
   }
   function press(id, kind) {
     const p = roster.get(id);
-    if (!p || (match.phase === 'serve' && p === match.server && tossAt !== null)) return;
+    if (!p || (match.phase === 'serve' && p === match.server && (tossAt !== null || lob))) return;
     if (kind === 'jump') startToss(p);
     else if (kind === 'dive') dive(p);
     else p.action = { kind, at: match.time, held: true };
@@ -258,7 +270,7 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
   function release(id, power) {
     const p = roster.get(id);
     if (!p) return;
-    if (match.phase === 'serve' && p === match.server && (p.action || tossAt !== null)) return serve(p, p.aim, clamp(power, 0, 1));
+    if (match.phase === 'serve' && p === match.server && (p.action || tossAt !== null)) return throwUp(p, p.aim, clamp(power, 0, 1));
     if (p.action) p.action.held = false;
   }
 
@@ -268,9 +280,10 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
     for (const p of match.players()) { p.cooldown -= dt; if (!drill) p.bot?.step(match, p, dt); }
     if (match.phase === 'serve') {
       if (tossAt !== null) return followToss();
+      if (lob) return followLob();
       carryBall();
       if (drill && match.server.bot && wait > 1.2) return throwBall();
-      if (!match.server.bot && wait > serveLimit) serve(match.server, match.server.aim, SERVE.sweet);
+      if (!match.server.bot && wait > serveLimit) throwUp(match.server, match.server.aim, SERVE.sweet);
       return;
     }
     if (match.phase === 'rally') { resolveBlocks(); resolveDives(); }
@@ -290,7 +303,7 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
   function step(dt) { for (spare += dt; spare >= TICK; spare -= TICK) tick(TICK); }
   function snapshot() {
     return {
-      time: match.time, round: match.round, phase: match.phase, score: match.score, touches: match.touches, server: match.server?.id ?? -1, winner: match.winner, lastWinner: pending, served, streak: [streak.team, streak.count], highlight,
+      time: match.time, round: match.round, phase: match.phase, score: match.score, touches: match.touches, server: match.server?.id ?? -1, winner: match.winner, lastWinner: pending, served, streak: [streak.team, streak.count], highlight, lob: lob ? match.time - lob.at : -1, toss: tossAt === null ? -1 : match.time - tossAt,
       ball: [ball.x, ball.y, ball.z, ball.vx, ball.vy, ball.vz],
       players: match.players().map(p => [p.id, p.name, p.team, p.bot ? 1 : 0, p.x, p.y, p.z, p.vx, p.vz, p.action ? 1 : 0, p.spawn?.x ?? p.x, p.spawn?.z ?? p.z, match.time - p.divedAt < DIVE.time - .2 ? 1 : 0])
     };
