@@ -2,3 +2,4 @@ node_modules/
 dist/
 .astro/
 src/assets/cards/
+src/assets/mac/

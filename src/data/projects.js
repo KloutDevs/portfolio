@@ -1,0 +1,3 @@
+// What each project folder holds: which jobs and which of their lines. Used by the computer and by its PDFs.
+export const PROJECTS=[['Plataforma de trading',[['devologic',['trading','trading_liderazgo','migraciones','pagos','streaming','ci']],['auditoria_pagos']]],['QuickAction',[['tricolors']]],['Escalia One',[['escalia',['one']]]],['Trucardo',[['escalia',['trucardo']]]],['Veterinaria',[['crearven',['veterinaria']]]],['Sistema de ventas',[['crearven',['sistema_ventas','ventas_servidor']]]],['Paneles fintech',[['fintech']]],['Simulador de inversión',[['simulador']]],['Blockchain',[['devologic',['blockchain','webs']]]]];
+export const slug=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');

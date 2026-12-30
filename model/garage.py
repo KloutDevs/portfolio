@@ -205,28 +205,54 @@ for x in (-5.0, -.2):
     box(x, .35, -5.22, .1, .1, 1.55, black, pc)
 box(-.95, 1.55, -5.2, 1.35, .75, 1.7, plastic, pc, .06)
 for y in (1.75, 1.38): box(-.95, y, -4.32, .6, .06, .06, chrome, pc, .02)
-box(-2.6, 3.42, -5.6, 2.75, 1.65, .14, black, pc, .06)
-screen = mat("screen", 0x0f2d52, .2, 0, 1.0); box(-2.6, 3.44, -5.52, 2.58, 1.45, .02, screen, pc, .004)
-for i, (dx, dy, w, h, c) in enumerate([(-.75, .35, .9, .5, 0x3f8cff), (.45, .35, 1.15, .5, 0x1d4570), (-.75, -.28, .9, .55, 0x1d4570), (.45, -.28, 1.15, .55, 0x17365c)]):
-    box(-2.6 + dx, 3.44 + dy, -5.505, w, h, .004, mat(f"ui{i}", c, .3, 0, 1.2), pc, 0)
-    for k in range(3): box(-2.6 + dx - w * .12, 3.44 + dy + .12 - k * .1, -5.5, w * .6, .03, .003, mat("uiline", 0xbfe0ff, .3, 0, 1.5), pc, 0)
-cyl((-2.6, 2.16, -5.65), (-2.6, 2.75, -5.65), .09, chrome, pc); box(-2.6, 2.19, -5.55, 1.0, .05, .6, chrome, pc, .02)
-box(-2.75, 2.21, -4.75, 1.75, .09, .62, plastic, pc, .03)
-for r in range(4):
-    for k in range(13): box(-3.52 + k * .128, 2.27, -4.98 + r * .14, .1, .045, .105, mat("key", 0xd9dbe2, .5), pc, .012)
-ball_mesh(-1.55, 2.24, -4.72, .15, plastic, pc, 3, (.75, .55, 1.15))
-cyl((-4.5, 2.16, -5.7), (-4.5, 2.24, -5.7), .3, black, pc)
-tube([(-4.5, 2.2, -5.7), (-4.75, 3.3, -5.75), (-4.2, 3.95, -5.45), (-3.95, 3.85, -5.2)], .035, chrome, pc)
-lathe(-3.9, 3.55, -5.12, [(.33, 0), (.3, .06), (.14, .3), (.06, .34)], mat("lampred", 0xc23a2a, .25, .4), pc)
-ball_mesh(-3.9, 3.62, -5.12, .11, mat("bulb", 0xffd9a0, .4, 0, 8), pc)
+# desk mat
+box(-2.6, 2.172, -5.0, 3.5, .022, 1.25, mat("deskmat", 0x2a2d35, .95), pc, .008)
+# monitor: aluminium slab, black glass, angled stand. The page draws on "display" (16:10).
+alu = mat("aluminium", 0xc4c8ce, .34, 1.0); glass = mat("glass", 0x07080a, .08, .1)
+box(-2.6, 3.55, -5.56, 3.06, 1.975, .11, alu, pc, .05)
+box(-2.6, 3.55, -5.502, 3.02, 1.935, .012, glass, pc, .004)
+def display(x, y, z, w, h):
+    bm = bmesh.new(); uv = bm.loops.layers.uv.verify()
+    cs = [(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)]
+    f = bm.faces.new([bm.verts.new((cx, 0, cy)) for cx, cy in cs])
+    for l, t in zip(f.loops, [(0, 0), (1, 0), (1, 1), (0, 1)]): l[uv].uv = t
+    o = finish("display", bm, mat("display", 0x1d3b66, .2, 0, 1.0), pc, smooth=False); o.location = P(x, y, z); return o
+display(-2.6, 3.55, -5.492, 2.9, 1.8125)
+ball_mesh(-2.6, 4.495, -5.494, .009, mat("lens", 0x1b2a44, .1, .6), pc, 2)
+box(-2.6, 2.72, -5.73, .62, 1.06, .07, alu, pc, .03, (-.16, 0, 0))
+box(-2.6, 2.2, -5.62, 1.02, .034, .68, alu, pc, .014)
+box(-2.6, 3.0, -5.63, .5, .26, .08, alu, pc, .03)
+# keyboard: thin aluminium tray, keys with the real widths of each row
+kx, kz, unit = -2.78, -4.72, .112
+box(kx, 2.2, kz, 1.74, .036, .7, alu, pc, .016)
+cap = mat("keycap", 0xf1f2f4, .42)
+rows = [[1.5] + [1] * 12 + [1.5], [1] * 13 + [2], [1.6] + [1] * 12 + [1.4], [1.9] + [1] * 11 + [2.1], [2.4] + [1] * 10 + [2.6], [1.25, 1.25, 1.25, 1.4, 5.2, 1.4, 1.25, 1, 1]]
+for r, row in enumerate(rows):
+    x = kx - sum(row) * unit / 2; d = .06 if r == 0 else .097
+    z = kz - .285 + (0 if r == 0 else .086 + (r - 1) * .108) + (0 if r else .006)
+    for w in row:
+        box(x + w * unit / 2, 2.228, z, w * unit - .014, .024, d, cap, pc, .009); x += w * unit
+# mouse on the mat, low and rounded
+box(-1.42, 2.215, -4.72, .25, .066, .4, mat("mousetop", 0xf4f5f7, .16), pc, .03, sub=2)
+box(-1.42, 2.19, -4.72, .235, .02, .385, alu, pc, .008)
+# a pair of small speakers
+for x in (-4.42, -.78):
+    box(x, 2.45, -5.62, .3, .56, .3, plastic, pc, .08)
+    cyl((x, 2.54, -5.475), (x, 2.54, -5.455), .085, rubber, pc); torus(x, 2.54, -5.455, .09, .009, alu, pc)
+    cyl((x, 2.32, -5.475), (x, 2.32, -5.455), .045, rubber, pc)
+cyl((-4.9, 2.16, -5.15), (-4.9, 2.24, -5.15), .24, black, pc)
+tube([(-4.9, 2.2, -5.15), (-5.12, 3.25, -5.35), (-4.85, 3.95, -5.2), (-4.6, 3.88, -5.0)], .035, chrome, pc)
+lathe(-4.55, 3.58, -4.92, [(.3, 0), (.27, .06), (.13, .27), (.055, .31)], mat("lampred", 0xc23a2a, .25, .4), pc)
+ball_mesh(-4.55, 3.64, -4.92, .1, mat("bulb", 0xffd9a0, .4, 0, 8), pc)
 lathe(-.45, 2.16, -4.9, [(.01, 0), (.17, 0), (.17, .42), (.145, .42), (.145, .06), (.01, .06)], white, pc)
 # chair
+chair = group("chair"); chair.parent = pc
 for a in range(5):
-    t = a / 5 * math.tau; tube([(-2.6, .42, -3.4), (-2.6 + math.cos(t) * .8, .18, -3.4 + math.sin(t) * .8)], .06, black, pc)
-    ball_mesh(-2.6 + math.cos(t) * .8, .12, -3.4 + math.sin(t) * .8, .11, rubber, pc)
-cyl((-2.6, .4, -3.4), (-2.6, 1.25, -3.4), .09, chrome, pc)
-box(-2.6, 1.34, -3.4, 1.3, .24, 1.2, leather, pc, .1); box(-2.6, 2.35, -2.82, 1.2, 1.45, .22, leather, pc, .1, (.1, 0, 0))
-tube([(-2.6, 1.3, -2.95), (-2.6, 1.6, -2.75)], .07, black, pc)
+    t = a / 5 * math.tau; tube([(-2.6, .42, -3.4), (-2.6 + math.cos(t) * .8, .18, -3.4 + math.sin(t) * .8)], .06, black, chair)
+    ball_mesh(-2.6 + math.cos(t) * .8, .12, -3.4 + math.sin(t) * .8, .11, rubber, chair)
+cyl((-2.6, .4, -3.4), (-2.6, 1.25, -3.4), .09, chrome, chair)
+box(-2.6, 1.34, -3.4, 1.3, .24, 1.2, leather, chair, .1); box(-2.6, 2.35, -2.82, 1.2, 1.45, .22, leather, chair, .1, (.1, 0, 0))
+tube([(-2.6, 1.3, -2.95), (-2.6, 1.6, -2.75)], .07, black, chair)
 
 # ---- truco table with mate and thermos
 truco = group("truco")
@@ -317,4 +343,4 @@ for x, z in ((3.0, 1.5), (-2.6, -2.0)):
     ball_mesh(x, 5.52, z, .17, mat("bulb", 0xffd9a0, .4, 0, 8), room)
 
 bpy.ops.export_scene.gltf(filepath=str(HERE.parent / "src/assets/models/garage.glb"), export_format="GLB", export_apply=True, export_yup=True, export_image_format="JPEG", export_image_quality=82)
-print("EXPORTED", (HERE / "garage.glb").stat().st_size)
+print("EXPORTED", (HERE.parent / "src/assets/models/garage.glb").stat().st_size)

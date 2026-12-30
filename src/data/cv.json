@@ -147,5 +147,143 @@
       "Playwright, Bun, pnpm, npm, Stripe, MetaTrader, Twilio, Pusher, Laravel Echo, Trello, Jira"
     ]
   },
-  "contact": "<p>Nicaragua · Remoto · schmidtnahuel09@gmail.com · +54 3764 354375</p><p><a href=\"https://www.linkedin.com/in/nahuel-schmidt-720b57263/\">linkedin.com/in/nahuel-schmidt-720b57263</a> · <a href=\"https://github.com/KloutDevs\">github.com/KloutDevs</a></p>"
+  "contact": "<p>Nicaragua · Remoto · schmidtnahuel09@gmail.com · +54 3764 354375</p><p><a href=\"https://www.linkedin.com/in/nahuel-schmidt-720b57263/\">linkedin.com/in/nahuel-schmidt-720b57263</a> · <a href=\"https://github.com/KloutDevs\">github.com/KloutDevs</a></p>",
+  "projects": "<section><p><b>Session Replay para Grafana:</b> complemento que reproduce sesiones del navegador registradas con Grafana Faro y guardadas en Loki, para revisar errores. TypeScript.</p><p><a href=\"https://github.com/KloutDevs/grafana-session-replay-app\">github.com/KloutDevs/grafana-session-replay-app</a></p></section>",
+  "education": "<p>Escuela Secundaria de Innovación de Misiones, Bachillerato en Informática con orientación a Robótica (2017–2022).</p><p>Certificados: React + Redux, JavaScript Algorithms and Data Structures, Responsive Web Design, Conceptos de la Programación (2023); PHP y JavaScript (2020).</p><p>Español nativo, inglés intermedio.</p>",
+  "availability": "Disponibilidad inmediata · Tiempo completo o parcial · Zona horaria GMT-6",
+  "profiles": {
+    "base": {
+      "title": "Desarrollador Full Stack Semi Senior | React, TypeScript, Node.js y SQL",
+      "summary": "Desarrollador full stack con experiencia en fintech, trading, gestión empresarial y aplicaciones en tiempo real. Lidero desarrollo y construyo frontend y backend con React, TypeScript, Node.js y SQL. También integro pagos y servicios externos y trabajo en despliegues.",
+      "items": {},
+      "skills": [
+        "front",
+        "back",
+        "datos",
+        "infra",
+        "herramientas",
+        "ia"
+      ]
+    },
+    "frontend": {
+      "title": "Desarrollador Frontend Semi Senior | React, TypeScript y Next.js",
+      "summary": "Desarrollador frontend con experiencia en paneles fintech, plataformas de gestión y aplicaciones en tiempo real. Lidero el desarrollo frontend con React y TypeScript, reorganizo código de gran tamaño y creo librerías de componentes. También trabajo en el backend cuando hace falta.",
+      "items": {
+        "tricolors": [
+          "lider",
+          "rooms",
+          "refactor",
+          "solid",
+          "latencia"
+        ],
+        "fintech": [
+          "componentes",
+          "paneles",
+          "netlify"
+        ],
+        "crearven": [
+          "liderazgo",
+          "equipo",
+          "sistema_ventas",
+          "ventas_servidor",
+          "arquitectura",
+          "veterinaria"
+        ]
+      },
+      "skills": [
+        "front",
+        "datos",
+        "back",
+        "infra",
+        "herramientas",
+        "ia"
+      ]
+    },
+    "ia": {
+      "title": "Desarrollador Full Stack Semi Senior con IA | Claude Code, React y Node.js",
+      "summary": "Desarrollador full stack que trabaja a diario con agentes de IA como Claude Code. Divido cada función en pasos, reviso el código generado y lo pruebo antes de entregarlo. Tengo experiencia en fintech, gestión empresarial y aplicaciones en tiempo real.",
+      "items": {
+        "devologic": [
+          "trading",
+          "trading_liderazgo",
+          "migraciones",
+          "ci",
+          "pagos",
+          "blockchain",
+          "streaming"
+        ]
+      },
+      "skills": [
+        "ia",
+        "front",
+        "back",
+        "datos",
+        "infra",
+        "herramientas"
+      ]
+    },
+    "dotnet": {
+      "title": "Desarrollador Full Stack Semi Senior | C#, .NET y React",
+      "summary": "Desarrollador full stack con trabajo de backend en C#/.NET, Node.js y Go: APIs REST, bases de datos, Docker, CI y sistemas en tiempo real. Tengo experiencia en ERP, fintech y gestión empresarial. En frontend trabajo con React y TypeScript.",
+      "items": {
+        "escalia": [
+          "one",
+          "trucardo",
+          "observa"
+        ],
+        "devologic": [
+          "trading",
+          "trading_liderazgo",
+          "migraciones",
+          "pagos",
+          "ci",
+          "streaming",
+          "blockchain"
+        ]
+      },
+      "skills": [
+        "back",
+        "datos",
+        "infra",
+        "front",
+        "herramientas",
+        "ia"
+      ]
+    },
+    "fintech": {
+      "title": "Desarrollador Full Stack Semi Senior | Fintech, pagos y tiempo real",
+      "summary": "Desarrollador full stack con experiencia en fintech y trading: pagos, suscripciones, criptomonedas, cuentas de MetaTrader, streaming y videollamadas. Construyo plataformas completas, desde la aplicación hasta el despliegue.",
+      "items": {
+        "devologic": [
+          "trading",
+          "trading_liderazgo",
+          "migraciones",
+          "pagos",
+          "streaming",
+          "blockchain",
+          "ci"
+        ],
+        "tricolors": [
+          "latencia",
+          "rooms",
+          "lider",
+          "refactor",
+          "solid"
+        ],
+        "escalia": [
+          "one",
+          "trucardo",
+          "observa"
+        ]
+      },
+      "skills": [
+        "back",
+        "datos",
+        "front",
+        "infra",
+        "herramientas",
+        "ia"
+      ]
+    }
+  }
 }

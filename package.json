@@ -3,12 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun scripts/sync-cards.mjs && astro dev",
-    "build": "bun scripts/sync-cards.mjs && astro build",
+    "dev": "bun scripts/sync-cards.mjs && bun scripts/sync-mac-icons.mjs && astro dev",
+    "build": "bun scripts/sync-cards.mjs && bun scripts/sync-mac-icons.mjs && astro build",
     "start": "bun server/server.ts"
   },
   "dependencies": {
     "astro": "^7.5.5",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
     "three": "0.170.0"
   }
 }

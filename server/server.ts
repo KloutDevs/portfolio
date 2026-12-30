@@ -2,6 +2,7 @@
 // Usage: bun server/server.ts   (PORT to change, HOST=127.0.0.1 to keep it on this machine)
 import { networkInterfaces } from 'node:os';
 import { join, sep } from 'node:path';
+import { newVolleyPlayer, volleyMessage, volleyClose, type VolleyPlayer } from './volley';
 
 const MAX_RIDERS = 20, TICK = 1 / 30, LANES = [-4.5, -1.5, 1.5, 4.5];
 const PORT = Number(process.env.PORT) || 4790, HOST = process.env.HOST || '0.0.0.0';
@@ -116,10 +117,13 @@ function broadcast() {
 
 // the built site (bun run build)
 const site = join(import.meta.dir, '../dist');
-const server = Bun.serve<Rider>({
+type Connection = Rider | VolleyPlayer;
+const isVolley = (socket: import('bun').ServerWebSocket<Connection>): socket is import('bun').ServerWebSocket<VolleyPlayer> => 'game' in socket.data;
+const server = Bun.serve<Connection>({
   port: PORT, hostname: HOST,
   async fetch(req, server) {
     const { pathname } = new URL(req.url);
+    if (pathname === '/ws/volley') return server.upgrade(req, { data: newVolleyPlayer() }) ? undefined : new Response('upgrade failed', { status: 400 });
     if (pathname === '/ws') return server.upgrade(req, { data: { id: 0, name: '', x: 0, d: 0, v: 0, lift: 0, lean: 0, alive: false, shield: 0, bumped: 0, ts: 0 } }) ? undefined : new Response('upgrade failed', { status: 400 });
     const file = join(site, pathname === '/' ? 'index.html' : pathname);
     if (!file.startsWith(site + sep) || !(await Bun.file(file).exists())) return new Response('not found', { status: 404 });
@@ -127,10 +131,12 @@ const server = Bun.serve<Rider>({
   },
   websocket: {
     maxPayloadLength: 512, idleTimeout: 30,
-    message(socket, raw) {
+    message(connection, raw) {
       let m: Record<string, unknown>;
       try { m = JSON.parse(String(raw)); } catch { return; }
-      const r = socket.data;
+      if (!m || typeof m !== 'object') return;
+      if (isVolley(connection)) return volleyMessage(connection, m);
+      const socket = connection as Socket, r = socket.data;
       if (m?.t === 'join' && !r.id) {
         if (riders.size >= MAX_RIDERS) { socket.send(JSON.stringify({ t: 'full', max: MAX_RIDERS })); return socket.close(); }
         r.id = nextRider++; r.name = String(m.name ?? '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 14) || `Piloto ${r.id}`;
@@ -142,7 +148,7 @@ const server = Bun.serve<Rider>({
         r.x = clamp(m.x, -5.6, 5.6); r.d = clamp(m.d, r.d - 5, r.d + 20); r.v = clamp(m.v, 0, 60); r.lift = clamp(m.lift, 0, 1.6); r.lean = clamp(m.lean, -1, 1); r.ts = clamp(m.ts, 0, 1e12);
       }
     },
-    close(socket) { riders.delete(socket); },
+    close(connection) { if (isVolley(connection)) volleyClose(connection); else riders.delete(connection as Socket); },
   },
 });
 

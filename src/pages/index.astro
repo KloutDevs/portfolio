@@ -6,9 +6,9 @@ import GameLayer from '../components/GameLayer.astro';
 import cv from '../data/cv.json';
 
 // only what the page shows leaves the CV file
-const data = JSON.stringify({ jobs: cv.jobs, skills: cv.skills, contact: cv.contact }).replace(/</g, '\\u003c');
+const data = JSON.stringify({ name: 'Nahuel Schmidt', jobs: cv.jobs, skills: cv.skills, contact: cv.contact, projects: cv.projects, education: cv.education, availability: cv.availability, title: cv.profiles.base.title, summary: cv.profiles.base.summary }).replace(/</g, '\\u003c');
 ---
-<Layout title="El garaje de Franco Nahuel Schmidt">
+<Layout title="El garaje de Nahuel Schmidt">
   <Header />
   <Panel />
   <GameLayer />
