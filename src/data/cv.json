@@ -1,0 +1,151 @@
+{
+  "jobs": [
+    {
+      "key": "tricolors",
+      "role": "Desarrollador Full Stack · TriColors",
+      "dates": "sep. 2026 – ene. 2027",
+      "subtitle": "Jornada completa · QuickAction, plataforma de gestión empresarial",
+      "items": {
+        "lider": "Lideré el desarrollo frontend de QuickAction con React y TypeScript, y contribuí al backend y a las videollamadas con WebRTC y LiveKit.",
+        "refactor": "Reduje la pantalla más grande del frontend de 10.968 líneas a 583 al reorganizar el código.",
+        "latencia": "Reduje un paso del ingreso a llamadas de entre 4,8 y 6,7 s a menos de 0,5 s (p95, pruebas de desarrollo con 20 usuarios).",
+        "solid": "Participé en la migración a SolidJS y en el backend en Rust, y trabajé en un frontend con Astro, React y GSAP.",
+        "rooms": "Desarrollé una oficina virtual en tiempo real, en frontend y backend, con presencia, llamadas e invitados."
+      }
+    },
+    {
+      "key": "auditoria_pagos",
+      "role": "Desarrollador Full Stack · Trabajo independiente",
+      "dates": "nov. 2026",
+      "subtitle": "Encargo directo de un cliente fintech",
+      "items": {
+        "auditoria": "Audité 499 pagos de dos pasarelas contra el sistema, corregí los fallos que impedían activar planes ya pagados y enseñé al equipo a usar la plataforma."
+      }
+    },
+    {
+      "key": "devologic",
+      "role": "Desarrollador Full Stack · Devologic3 Solution",
+      "dates": "jun. 2025 – oct. 2026",
+      "subtitle": "Jornada completa · Plataforma de trading (fintech), academias de trading y un ecosistema blockchain",
+      "items": {
+        "trading": "Lideré la construcción de una plataforma de trading con 3.000 usuarios: desarrollé la aplicación web y participé en la API y en su migración a Go.",
+        "trading_liderazgo": "En esa plataforma definí las tecnologías y la arquitectura, repartí las tareas, revisé las PR y traté directamente con el cliente. Decidí migrar la API a Go para reducir el consumo de memoria y el gasto de hosting, delegué la programación y la revisé y corregí.",
+        "migraciones": "Automaticé las migraciones de la base de datos en la API en Go de la plataforma, en producción.",
+        "pagos": "Integré pagos con tarjetas y criptomonedas mediante dos pasarelas de pago, además de MetaTrader y wallets.",
+        "streaming": "Trabajé en el streaming y las clases en vivo de academias de trading, y en sus paneles administrativos.",
+        "blockchain": "Construí desde cero el swap con bridges de un ecosistema blockchain y trabajé en su explorador de bloques, los gráficos de mercado y la renovación de su cadena.",
+        "webs": "Reconstruí el panel y la web de un club de negocios y desarrollé un sitio de reservas.",
+        "ci": "Me encargué de los despliegues, la CI y la configuración de agentes de IA."
+      }
+    },
+    {
+      "key": "fintech",
+      "role": "Desarrollador Full Stack · Empresa fintech",
+      "dates": "jun. 2026 – oct. 2026",
+      "subtitle": "Jornada completa · Fintech",
+      "items": {
+        "paneles": "Desarrollé la mayor parte de los paneles de administración y comercial (más de 80 pantallas, unos 15 comercios) y colaboré en el de soporte, con React y TypeScript.",
+        "componentes": "Implementé la búsqueda de usuarios en servidor, los permisos por rol y una librería de componentes con su documentación.",
+        "netlify": "Desplegábamos los proyectos principalmente en Netlify."
+      }
+    },
+    {
+      "key": "escalia",
+      "role": "Socio y desarrollador Full Stack · Escalia",
+      "dates": "abr. 2026 – actualidad",
+      "subtitle": "Empresa de software con más de 30 clientes",
+      "items": {
+        "one": "Junto con otro desarrollador, creé Escalia One, un ERP para varias empresas en C#/.NET, con ventas, caja, inventario, compras, contabilidad y nómina. Trabajamos desde la arquitectura y la separación de datos de cada empresa hasta las pantallas, la publicación y el mantenimiento. Está en producción para Nicaragua y estamos preparando Argentina.",
+        "trucardo": "Creé Trucardo, un juego de truco en línea, de inicio a fin: las reglas y el motor del juego, las partidas en tiempo real, las videollamadas en la mesa, el reconocimiento de voz para cantar, el ranking y las pantallas. También desarrollé los bots y simulé 123.200 partidas para calibrar su dificultad.",
+        "observa": "Desarrollé Observa, un SDK para Node.js que envía eventos y señales de disponibilidad."
+      }
+    },
+    {
+      "key": "crearven",
+      "role": "Líder de equipo y desarrollador Full Stack · CREARVen",
+      "dates": "nov. 2024 – dic. 2026",
+      "subtitle": "Equipo de 4 personas · Dedicación parcial",
+      "items": {
+        "liderazgo": "Lideré un equipo de 4 personas de inicio a fin: requerimientos, tiempos y costos, arquitectura, reparto de tareas y entrega al cliente.",
+        "equipo": "Revisé el código del equipo, formé a personas con menos experiencia y participé en entrevistas de contratación.",
+        "sistema_ventas": "Desarrollé para una multinacional de dermatología la interfaz de un sistema de ventas, muestra médica, compras e inventarios, primero en Svelte y luego migrada a React.",
+        "ventas_servidor": "Publiqué el sistema en IIS sobre Windows Server, lo conecté con el backend en .NET y SQL Server, y migré los datos del sistema anterior.",
+        "veterinaria": "Lideré una plataforma veterinaria en Laravel y Vue, junto con otro desarrollador. Hice todo el frontend y, en el backend, el acceso por SMS, la lista de espera, los avisos de turno, el tablero del equipo y el tiempo real; la usaban de 10 a 15 personas de administración, además de sus clientes.",
+        "arquitectura": "Trabajé en la arquitectura frontend y en plataformas web con Svelte y React, móvil con Flutter y backend con NestJS y Fastify."
+      }
+    },
+    {
+      "key": "simulador",
+      "role": "Desarrollador Flutter · Trabajo independiente",
+      "dates": "mar. 2025 – oct. 2025",
+      "subtitle": "Proyecto al que nos refirió CREARVen",
+      "items": {
+        "simulador": "Junto con otro desarrollador, reconstruí un simulador de inversión en Flutter para una bolsa de valores, con su panel de administración. Trabajamos la autenticación, los datos en tiempo real y las reglas de seguridad en Firebase, y desarrollé las casas de bolsa y los códigos canjeables."
+      }
+    },
+    {
+      "key": "nisus",
+      "role": "Software Developer · Nisus Solutions",
+      "dates": "feb. 2025 – abr. 2025",
+      "subtitle": "Jornada parcial",
+      "items": {
+        "odoo": "Desarrollé módulos para Odoo 17 y 18 e integré APIs de Google y pasarelas de pago.",
+        "contrato": "Me contrataron después de comprar un complemento de Odoo que yo había desarrollado."
+      }
+    },
+    {
+      "key": "datamatrix",
+      "role": "Software Developer · Datamatrix",
+      "dates": "jun. 2024 – sep. 2024",
+      "subtitle": "",
+      "items": {
+        "erp": "Trabajé en un ERP interno y un ERP inmobiliario en Odoo Enterprise, con suscripciones recurrentes y automatizaciones."
+      }
+    },
+    {
+      "key": "consultoria",
+      "role": "Consultoría independiente",
+      "dates": "mar. 2021 – actualidad",
+      "subtitle": "",
+      "items": {
+        "consultoria": "Trabajo con Odoo y con tiendas en WordPress, Shopify y PrestaShop, integro pagos y administro servidores."
+      }
+    },
+    {
+      "key": "ventas",
+      "role": "Atención al cliente y reparto · Frutibella, PedidosYa y Rappi",
+      "dates": "ene. 2023 – ago. 2024",
+      "subtitle": "",
+      "items": {
+        "ventas": "Atendí a clientes de forma directa y trabajé en ventas y logística."
+      }
+    }
+  ],
+  "skills": {
+    "front": [
+      "Frontend y móvil",
+      "TypeScript, JavaScript, React, Next.js, SolidJS, Svelte, Vue, Astro, Remix, Tailwind CSS, Flutter, Dart, GSAP, Three.js, Storybook, Vite"
+    ],
+    "back": [
+      "Backend",
+      "Node.js, C#, .NET, Express, NestJS, Fastify, Go, Rust, Python, PHP, Laravel, Java, Odoo, REST"
+    ],
+    "datos": [
+      "Datos y tiempo real",
+      "PostgreSQL, MySQL, SQL Server, MongoDB, Redis, Turso, Drizzle, Firebase (Auth, Firestore, Storage, Performance y reglas de seguridad), WebRTC, LiveKit, Socket.IO, Mux, HLS, copias de seguridad, restauraciones y migraciones"
+    ],
+    "infra": [
+      "Infraestructura",
+      "Git, GitHub Actions, GitLab CI, Docker, Docker Compose, Docker Swarm, Portainer, Coolify, Dokploy, Linux, Windows Server, IIS, Nginx, Apache, Caddy, Traefik, AWS (EC2 y S3), Google Cloud, Azure, DigitalOcean, Cloudflare, Cloudflare Workers, Netlify, Vercel, Render, Railway, Hetzner, Contabo, Hostinger, DreamHost, Namecheap, Grafana, Prometheus, Loki, Sentry, administración y despliegue de VPS, firewalls, ufw, Tailscale, DNS, certificados SSL, SSH, fail2ban, SMTP, SFTP, FileZilla"
+    ],
+    "ia": [
+      "Desarrollo con IA",
+      "Claude Code, Codex, configuración de agentes, agentes en paralelo, skills, hooks, servidores MCP propios, revisión y pruebas del código generado"
+    ],
+    "herramientas": [
+      "Herramientas e integraciones",
+      "Playwright, Bun, pnpm, npm, Stripe, MetaTrader, Twilio, Pusher, Laravel Echo, Trello, Jira"
+    ]
+  },
+  "contact": "<p>Nicaragua · Remoto · schmidtnahuel09@gmail.com · +54 3764 354375</p><p><a href=\"https://www.linkedin.com/in/nahuel-schmidt-720b57263/\">linkedin.com/in/nahuel-schmidt-720b57263</a> · <a href=\"https://github.com/KloutDevs\">github.com/KloutDevs</a></p>"
+}
