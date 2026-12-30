@@ -1,0 +1,27 @@
+services:
+  garage:
+    build: .
+    image: klout-garage
+    restart: unless-stopped
+    mem_limit: 384m
+    cpus: 1.5
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - coolify
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=coolify
+      - traefik.http.routers.klout-garage-http.rule=Host(`klout.work`) || Host(`www.klout.work`)
+      - traefik.http.routers.klout-garage-http.entrypoints=http
+      - traefik.http.routers.klout-garage-http.middlewares=klout-garage-tls
+      - traefik.http.middlewares.klout-garage-tls.redirectscheme.scheme=https
+      - traefik.http.routers.klout-garage.rule=Host(`klout.work`) || Host(`www.klout.work`)
+      - traefik.http.routers.klout-garage.entrypoints=https
+      - traefik.http.routers.klout-garage.tls.certresolver=letsencrypt
+      - traefik.http.services.klout-garage.loadbalancer.server.port=4790
+networks:
+  coolify:
+    external: true
