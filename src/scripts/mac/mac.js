@@ -13,7 +13,7 @@ export function createMac(root,{data,onStandUp,onTheme,onReplay,canReplay,isLigh
  const text=html=>{const d=el('div','',html.replace(/<\/p>/g,'</p>\n'));return d.textContent.trim()};
  const jobHtml=(j,keys)=>`<article><h3>${esc(j.role)}</h3><small>${esc([j.dates,j.subtitle].filter(Boolean).join(' · '))}</small><ul>${(keys||Object.keys(j.items)).filter(k=>j.items[k]).map(k=>`<li>${esc(j.items[k])}</li>`).join('')}</ul></article>`;
  // what "open" does for each project: only public addresses that answer, or the game at the table
- const LINKS={'Escalia One':{url:'https://erp.escalia.tech'},'Session Replay':{url:'https://github.com/KloutDevs/grafana-session-replay-app'},'Trucardo':{play:'truco'}};
+ const LINKS={'Veterinaria':{demo:'/demos/vaxvan/index.html',wide:1366,title:'Veterinaria',address:'Sistema de atención'},'Sistema de ventas':{demo:'/demos/galderma/index.html',wide:1366,title:'Sistema de ventas',address:'iScala Extension'},'Paneles fintech':{demo:'/demos/bliim/index.html',wide:1366,title:'Paneles fintech',address:'Panel de administración'},'QuickAction':{demo:'/demos/quickaction/index.html',wide:1366,title:'Quickaction',address:'Oficina virtual'},'Plataforma de trading':{demo:'/demos/honor/index.html',wide:1366,title:'Plataforma de trading',address:'Plataforma de usuarios'},'Escalia One':{url:'https://erp.escalia.tech'},'Session Replay':{url:'https://github.com/KloutDevs/grafana-session-replay-app'},'Trucardo':{play:'truco'},'Blockchain':{demo:'/demos/uni2chain/index.html',title:'Uni2Chain',address:'uni2chain.org'}};
  const projectHtml=parts=>parts.map(([k,keys])=>jobHtml(job(k),keys)).join('');
  const skillsHtml=Object.values(D.skills).map(([n,v])=>`<article><h3>${esc(n)}</h3><p class="chips">${v.split(/,\s*(?![^()]*\))/).map(s=>`<span>${esc(s)}</span>`).join('')}</p></article>`).join('');
  const email=(D.contact.match(/[\w.+-]+@[\w-]+\.\w+/)||[''])[0];
@@ -83,12 +83,22 @@ export function createMac(root,{data,onStandUp,onTheme,onReplay,canReplay,isLigh
  const pdf=(file,name,title=name)=>win('pdf-'+file,{title,app:'Vista Previa',w:660,h:540,cls:'preview',build:b=>viewer(b,`/pdf/${file}.pdf`,name.replace(/\.pdf$/,'')+'.pdf')});
  const info=n=>pdf(slug(n),n+'.pdf');
  const jobDoc=j=>pdf('empleo-'+slug(j.key),j.role.split(' · ').pop()+'.pdf');
+ const demo=l=>{
+  const id='demo-'+slug(l.title);
+  const s=win(id,{title:`${l.title} · demostración con datos de ejemplo`,app:'Navegador',w:1100,h:700,cls:'browser',build:b=>{
+   b.innerHTML=`<p class="address">${esc(l.address)}</p><div class="stage"><iframe src="${l.demo}" title="${esc(l.title)}" allow="autoplay; fullscreen" allowfullscreen></iframe></div>`;
+   const stage=b.querySelector('.stage'),frame=b.querySelector('iframe');
+   frame.onload=()=>frame.contentDocument.addEventListener('pointerdown',()=>focus(id));
+   if(l.wide)new ResizeObserver(()=>{const scale=compact()?1:Math.min(1,stage.clientWidth/l.wide);Object.assign(frame.style,scale<1?{width:l.wide+'px',height:stage.clientHeight/scale+'px',transform:`scale(${scale})`}:{width:'',height:'',transform:''})}).observe(stage);
+  }});
+  if(l.wide)s.el.classList.add('zoomed');
+ };
  function confirmProject(n){
   hideMenu();spot.hidden=true;const l=LINKS[n],can=!!l&&(!l.play||canPlay(l.play));
-  const why=!can?'Este proyecto no tiene una versión pública para abrir. Puedes ver su información.':l.play?'Se abrirá una partida en la mesa del garaje. También puedes ver su información.':`Se abrirá ${new URL(l.url).hostname} en otra pestaña. También puedes ver su información.`;
+  const why=!can?'Este proyecto no tiene una versión pública para abrir. Puedes ver su información.':l.play?'Se abrirá una partida en la mesa del garaje. También puedes ver su información.':l.demo?`Se abrirá ${l.title} en una ventana, con datos de ejemplo. También puedes ver su información.`:`Se abrirá ${new URL(l.url).hostname} en otra pestaña. También puedes ver su información.`;
   ask.innerHTML=`<div role="alertdialog" aria-modal="true" aria-labelledby="ask-title" aria-describedby="ask-why"><div class="badge">${folder()}${real.caution?`<img src="${real.caution}" alt="">`:''}</div><h3 id="ask-title">¿Quieres abrir «${esc(n)}» o ver su información?</h3><p id="ask-why">${esc(why)}</p><button class="go" ${can?'':'disabled'}>${l?.play?'Jugar una mano':'Abrir proyecto'}</button><button class="see">Ver información</button><button class="no">Cancelar</button></div>`;
   ask.hidden=false;const done=()=>{ask.hidden=true};
-  ask.querySelector('.go').onclick=()=>{done();if(l.play)onPlay(l.play);else open(l.url,'_blank','noopener')};
+  ask.querySelector('.go').onclick=()=>{done();if(l.play)onPlay(l.play);else if(l.demo)demo(l);else open(l.url,'_blank','noopener')};
   ask.querySelector('.see').onclick=()=>{done();info(n)};ask.querySelector('.no').onclick=done;
   ask.querySelector(can?'.go':'.see').focus();
  }

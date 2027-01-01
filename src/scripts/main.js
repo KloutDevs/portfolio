@@ -63,11 +63,11 @@ document.querySelector('#theme').onclick=()=>theme(document.documentElement.data
 const VIEWS={stack:['Con qué trabajo',stack,[-1.5,5.5,3],[-3.9,4.3,-6]],tv:['Elige tu personaje',()=>characters(),[3,4.2,1],[-6.4,2.3,-1.7]]};
 let fly=null,timer,game=null,starting=0;
 const GAMES={truco:[trucoGame,[6.4,7,8.6],[3,1.7,1.4]],volley:[volleyGame,[9,4,3],[5.6,.8,-2.6]],moto:[rideGame,[-.5,4.5,13],[-4.3,1.4,3]]};
-const assets={renderer:R,garage:pristine,games:extra,cards:CARDS,about:esc(job('escalia').items.trucardo)};
+const assets={renderer:R,garage:pristine,games:extra,cards:CARDS,about:esc(job('escalia').items.trucardo),quit};
 function play(id){if(game||starting||seat)return;if(dlg.open)dlg.close();const [make,p,t]=GAMES[id];goto(p,t);tip.style.display='none';
  starting=setTimeout(()=>{starting=0;document.activeElement?.blur();$('#hud').innerHTML='';$('#game').classList.add('on');document.body.classList.add('playing');game=make($('#hud'),assets);window.__game=game;if(!game.dom){R.toneMappingExposure=1;game.resize(innerWidth,innerHeight)}},600)}
 function quit(){if(!game)return;game.dispose();game=window.__game=null;$('#game').classList.remove('on');document.body.classList.remove('playing');$('#hud').innerHTML='';theme(document.documentElement.dataset.theme==='light');home()}
-$('#exit').onclick=quit;addEventListener('keydown',e=>{if(game){if(e.key==='Escape')quit()}else if(seat){if(seat.awake)mac.key(e);else if(e.key==='Escape')stand()}});
+$('#exit').onclick=quit;addEventListener('hashchange',()=>{const id=location.hash.slice(1).split(',')[0];if(GAMES[id])open(id)});addEventListener('keydown',e=>{if(game){if(e.key==='Escape')quit()}else if(seat){if(seat.awake)mac.key(e);else if(e.key==='Escape')stand()}});
 const goto=(p,t)=>fly={p:new THREE.Vector3(...p),t:new THREE.Vector3(...t),k:0,fp:cam.position.clone(),ft:orbit.target.clone()};
 function open(id,record=true){if(game||starting||seat||(id==='truco'&&!hasTruco))return;if(GAMES[id])return play(id);if(id==='pc'){if(record)visited.push(id);return sit()}const v=VIEWS[id];if(!v)return;if(record)visited.push(id);clearTimeout(timer);if(dlg.open)dlg.close();goto(v[2],v[3]);timer=setTimeout(()=>{$('#title').textContent=v[0];v[1]();dlg.showModal()},700)}
 function home(){goto(HOME.p.clone().multiplyScalar(far()).toArray(),HOME.t.toArray())}

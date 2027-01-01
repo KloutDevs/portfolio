@@ -38,6 +38,7 @@ SHAPES.tip = { ...SHAPES.spike, hit: { r: [[.08, .17, -.44], [0, 1, -.35], [0, .
 SHAPES.dive = { reach: SHAPES.slide, hit: { r: [[.07, -.06, -.54], [-.1, .05, -1], [.6, .8, 0], .7, .04] }, scoop: { r: [[.08, .06, -.54], [-.1, .4, -1], [.6, .8, 0], .6, .06] } };
 
 export function makeArms(models, camera, tint) {
+  const painted = {};
   const body = new THREE.Group(), basis = new THREE.Matrix4(), side = vec(0, 0, 0), lift = vec(0, 0, 0), back = vec(0, 0, 0);
   camera.add(body);
   const facing = (direction, up) => { back.copy(direction).normalize().negate(); side.crossVectors(up, back).normalize(); lift.crossVectors(back, side); return new THREE.Quaternion().setFromRotationMatrix(basis.makeBasis(side, lift, back)); };
@@ -45,7 +46,7 @@ export function makeArms(models, camera, tint) {
   function build(tag, sign) {
     const root = cloneSkinned(models.getObjectByName(`view_arm_${tag}`)), bones = {}, rest = {};
     root.position.set(0, 0, 0); root.updateMatrixWorld(true);
-    root.traverse(o => { if (o.isBone) bones[o.name.slice(5, -2)] = o; if (o.isMesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = false; if (o.material.name === 'jersey') { o.material = o.material.clone(); o.material.color.set(tint); } } });
+    root.traverse(o => { if (o.isBone) bones[o.name.slice(5, -2)] = o; if (o.isMesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = false; if (o.material.name in tint) o.material = painted[o.material.name] ??= o.material.clone(); } });
     for (const [name, bone] of Object.entries(bones)) rest[name] = { before: bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert(), after: bone.getWorldQuaternion(new THREE.Quaternion()) };
     root.position.set(sign * .2, -.31, .04); body.add(root);
     const home = root.position.clone();
@@ -70,9 +71,11 @@ export function makeArms(models, camera, tint) {
 
   let step = 0, clock = 0;
   const local = vec(0, 0, 0), goal = vec(0, 0, 0), direction = vec(0, 0, 0), up = vec(0, 0, 0), grip = vec(0, 0, 0), turn = new THREE.Quaternion();
+  const paint = colors => { for (const [name, color] of Object.entries(colors)) if (color !== undefined) painted[name]?.color.set(color); };
+  paint(tint);
   const partOf = (shape, sign) => (sign < 0 && shape.l) || shape.r;
   return {
-    body,
+    body, paint,
     update(dt, state) {
       clock += dt; step += state.speed * dt * 2.3;
       const { move } = state, stance = SHAPES[state.stance] ?? SHAPES.rest, pace = Math.min(1, state.speed / 5);

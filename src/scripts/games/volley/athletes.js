@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { EMOTES } from './emotes.js';
 import { GRIP, frameOf, holdOf, stepOf } from './moves.js';
 
-const RAD = Math.PI / 180, X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), ARM = .515, STEP = 1.4, HEAD = { turn: 68, up: 34, down: 38, back: -40, height: 1.66 };
-const KEYS = ['lean', 'twist', 'tuck', 'drop', 'crouchL', 'crouchR', 'kneeL', 'kneeR', 'splay', 'armL', 'outL', 'rollL', 'bendL', 'wristL', 'armR', 'outR', 'rollR', 'bendR', 'wristR'];
+const RAD = Math.PI / 180, X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), ARM = .515, STEP = 1.4, HEAD = { turn: 68, up: 34, down: 38, back: -40, dance: -56, height: 1.66 };
+const KEYS = ['lean', 'twist', 'tuck', 'drop', 'crouchL', 'crouchR', 'kneeL', 'kneeR', 'splay', 'armL', 'outL', 'rollL', 'coilL', 'bendL', 'wristL', 'armR', 'outR', 'rollR', 'coilR', 'bendR', 'wristR'];
 const NEUTRAL = Object.fromEntries(KEYS.map(key => [key, 0]));
-const BOTH = { crouch: 1, knee: 1, arm: 1, out: 1, roll: 1, bend: 1, wrist: 1 };
+const BOTH = { crouch: 1, knee: 1, arm: 1, out: 1, roll: 1, coil: 1, bend: 1, wrist: 1 };
 function pose(values) {
   const made = { ...NEUTRAL };
   for (const [key, value] of Object.entries(values)) if (BOTH[key]) made[`${key}L`] = made[`${key}R`] = value; else made[key] = value;
@@ -60,10 +61,47 @@ POSES.serve = {
 };
 POSES.tip = { ...POSES.spike, hit: pose({ ...POSES.spike.hit, lean: 5, twist: 8, armR: 158, bendR: 20, wristR: -8 }), flick: pose({ ...POSES.spike.hit, lean: 9, twist: 12, armR: 150, bendR: 10, wristR: 44 }) };
 POSES.dive = { reach: POSES.slide, hit: pose({ ...POSES.slide, arm: 150, out: -4, roll: -40, bend: 4 }), scoop: pose({ ...POSES.slide, arm: 172, out: 0, bend: 8 }) };
-const SKINS = [0xc68a62, 0x8f5a3c, 0xe3b08a, 0xa9714b, 0x6b4229], HAIRS = [0x2a1a12, 0x14100e, 0x6b4426, 0x9a6b32, 0x3a2418], STYLES = [['hair_short'], ['hair_tail'], ['hair_cap', 'hair_cap_under']];
+const SKINS = [0xc68a62, 0x8f5a3c, 0xe3b08a, 0xa9714b, 0x6b4229], HAIRS = [0x2a1a12, 0x14100e, 0x6b4426, 0x9a6b32, 0x3a2418], STYLES = { short: ['hair_short'], tail: ['hair_tail'], cap: ['hair_cap', 'hair_cap_under'] }, SPEECH = 2.4;
+const LENSES = { dark: { color: 0x121318, roughness: .25, metalness: .1 }, mirror: { color: 0x86d6f0, roughness: .05, metalness: .95 } };
+function makeGlasses(kind) {
+  const glasses = new THREE.Group(), frame = new THREE.MeshStandardMaterial({ color: 0x17181d, roughness: .4 }), lens = new THREE.MeshStandardMaterial(LENSES[kind]);
+  const part = (geometry, material, x, y, z) => { const mesh = new THREE.Mesh(geometry, material); mesh.position.set(x, y, z); glasses.add(mesh); return mesh; };
+  for (const side of [1, -1]) {
+    const disc = part(new THREE.SphereGeometry(.031, 20, 14), lens, side * .036, 1.688, .092); disc.scale.set(1.08, .78, .42); disc.rotation.y = side * .24;
+    part(new THREE.BoxGeometry(.006, .009, .11), frame, side * .087, 1.695, .042).rotation.y = side * -.12;
+  }
+  part(new THREE.BoxGeometry(.03, .007, .008), frame, 0, 1.697, .108);
+  return glasses;
+}
 const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle)), clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
+const ARMPIT = { low: 1.27, high: 1.44, side: { jersey: .2, skin: .165 } }, FACE = { low: 1.56, high: 1.62 };
+function tuneSkin(source) {
+  const { smoothstep } = THREE.MathUtils, slots = [0, 1, 2, 3];
+  source.traverse(mesh => {
+    const width = mesh.isSkinnedMesh && ARMPIT.side[mesh.material.name];
+    if (!width || mesh.geometry.userData.tuned) return;
+    mesh.geometry.userData.tuned = true;
+    const { position, skinWeight, skinIndex } = mesh.geometry.attributes, { bones } = mesh.skeleton, boneOf = name => bones.findIndex(bone => bone.name === name), chest = boneOf('chest'), head = boneOf('head');
+    function hand(i, share, home, taken) {
+      let moved = 0;
+      for (const slot of slots) if (taken(skinIndex.getComponent(i, slot))) { const weight = skinWeight.getComponent(i, slot); moved += weight * share; skinWeight.setComponent(i, slot, weight * (1 - share)); }
+      if (!moved) return;
+      const spot = slots.find(slot => skinIndex.getComponent(i, slot) === home && skinWeight.getComponent(i, slot) > 0) ?? slots.reduce((least, slot) => (skinWeight.getComponent(i, slot) < skinWeight.getComponent(i, least) ? slot : least), 0);
+      if (skinIndex.getComponent(i, spot) !== home) { moved += skinWeight.getComponent(i, spot); skinIndex.setComponent(i, spot, home); skinWeight.setComponent(i, spot, 0); }
+      skinWeight.setComponent(i, spot, skinWeight.getComponent(i, spot) + moved);
+    }
+    for (let i = 0; i < position.count; i++) {
+      const y = position.getY(i);
+      if (Math.abs(position.getX(i)) > width) continue;
+      if (y > FACE.low) hand(i, smoothstep(y, FACE.low, FACE.high), head, bone => bone !== head);
+      else hand(i, 1 - smoothstep(y, ARMPIT.low, ARMPIT.high), chest, bone => bones[bone].name.startsWith('arm_'));
+    }
+  });
+}
+
 export function makeAthletes(models, scene) {
+  tuneSkin(models.getObjectByName('athlete'));
   const source = models.getObjectByName('athlete'), spare = new THREE.Quaternion(), turn = new THREE.Quaternion();
   const shoulder = new THREE.Vector3(), elbow = new THREE.Vector3(), wrist = new THREE.Vector3(), goal = new THREE.Vector3(), one = new THREE.Vector3(), two = new THREE.Vector3(), axis = new THREE.Vector3(), delta = new THREE.Quaternion(), own = new THREE.Quaternion(), above = new THREE.Quaternion(), frame = new THREE.Matrix4();
 
@@ -74,12 +112,13 @@ export function makeAthletes(models, scene) {
       if (o.isBone) bones[o.name] = o;
       if (!o.isMesh) return;
       const mesh = o; mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
-      const { name } = mesh.material, tint = { skin: look.skin, hair: look.hair, jersey: look.jersey, shorts: look.shorts, cap: look.cap }[name];
+      const { name } = mesh.material, tint = { skin: look.skin, hair: look.hair, jersey: look.jersey, shorts: look.shorts, cap: look.cap, trim: look.trim }[name];
       if (tint === undefined) return;
       if (!painted.has(name)) { const m = mesh.material.clone(); m.color.set(tint); painted.set(name, m); }
       mesh.material = painted.get(name);
     });
-    for (const styles of STYLES) for (const name of styles) { const part = root.getObjectByName(name); if (part) part.visible = styles === look.style; }
+    for (const [style, names] of Object.entries(STYLES)) for (const name of names) { const part = root.getObjectByName(name); if (part) part.visible = style === look.style; }
+    if (LENSES[look.glasses]) { const glasses = makeGlasses(look.glasses); root.add(glasses); root.updateMatrixWorld(true); glasses.traverse(o => { if (o.isMesh) painted.set(o.uuid, o.material); }); bones.head.attach(glasses); }
     const upright = root.getWorldQuaternion(new THREE.Quaternion()).invert();
     for (const [name, bone] of Object.entries(bones)) {
       const world = upright.clone().multiply(bone.getWorldQuaternion(new THREE.Quaternion())), parent = upright.clone().multiply(bone.parent.getWorldQuaternion(new THREE.Quaternion()));
@@ -94,16 +133,16 @@ export function makeAthletes(models, scene) {
     const rotate = (...steps) => { turn.identity(); for (const [about, degrees] of steps) turn.multiply(spare.setFromAxisAngle(about, degrees * RAD)); return turn; };
     const legL = .43 * (1 - Math.cos(now.crouchL * RAD)) + .415 * (1 - Math.cos((now.kneeL - now.crouchL) * RAD)), legR = .43 * (1 - Math.cos(now.crouchR * RAD)) + .415 * (1 - Math.cos((now.kneeR - now.crouchR) * RAD));
     bones.hips.position.copy(rest.hips.position); bones.hips.position.y -= Math.min(legL, legR) + now.drop;
-    set('hips', rotate([Y, now.twist * .25], [X, now.tuck], [Z, model.sway]));
-    set('spine', rotate([X, now.lean * .5], [Y, now.twist * .35], [Z, -model.sway * .6]));
+    set('hips', rotate([Y, now.twist * .25 + model.swivel], [X, now.tuck + model.pelvis], [Z, model.sway]));
+    set('spine', rotate([X, -model.pelvis], [Y, -model.swivel], [X, now.lean * .5], [Y, now.twist * .35], [Z, -model.sway * .6]));
     set('chest', rotate([X, now.lean * .5], [Y, now.twist * .4], [Z, -model.sway * .4]));
     set('neck', rotate([Y, head.turn * .45 - now.twist * .4], [X, head.tilt * .4])); set('head', rotate([Y, head.turn * .55 - now.twist * .5], [X, head.tilt * .6]));
     for (const [tag, key, side] of [['l', 'L', 1], ['r', 'R', -1]]) {
       const drop = drops[tag], raise = drop.clone().invert(), step = now[`step${key}`] ?? 0;
       set(`arm_${tag}`, rotate([X, -now[`arm${key}`]], [Z, side * now[`out${key}`]], [Y, side * now[`roll${key}`]]).multiply(drop));
-      set(`fore_${tag}`, raise.clone().multiply(rotate([X, -now[`bend${key}`]])).multiply(drop));
+      set(`fore_${tag}`, raise.clone().multiply(rotate([Y, side * now[`coil${key}`]], [X, -now[`bend${key}`]])).multiply(drop));
       set(`hand_${tag}`, raise.clone().multiply(rotate([X, -now[`wrist${key}`] * .5], [Z, -side * now[`wrist${key}`] * .4])).multiply(drop));
-      set(`thigh_${tag}`, rotate([Z, side * now.splay + step], [X, -now[`crouch${key}`]])); set(`shin_${tag}`, rotate([X, now[`knee${key}`]]));
+      set(`thigh_${tag}`, rotate([X, -model.pelvis], [Z, side * now.splay + step], [X, -now[`crouch${key}`]])); set(`shin_${tag}`, rotate([X, now[`knee${key}`]]));
       set(`foot_${tag}`, rotate([X, now[`crouch${key}`] - now[`knee${key}`] + model.point], [Z, -side * now.splay - step]));
     }
   }
@@ -145,17 +184,31 @@ export function makeAthletes(models, scene) {
     return tag;
   }
 
-  return function add({ id, name, jersey, shorts, ghost }) {
-    const seed = Math.abs(id * 7 + 3), look = { jersey, shorts, skin: SKINS[seed % 5], hair: HAIRS[(seed * 3) % 5], cap: shorts, style: STYLES[seed % 3] };
+  function makeSpeech(text) {
+    const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 384; c.height = 112;
+    g.font = '700 42px Sora, sans-serif'; const width = Math.min(372, g.measureText(text).width + 48), left = (384 - width) / 2;
+    g.fillStyle = '#111217'; g.fillRect(left - 5, 0, width + 10, 84); g.fillRect(180, 80, 24, 24); g.fillStyle = '#fff'; g.fillRect(left, 5, width, 74); g.fillRect(185, 76, 14, 20);
+    g.fillStyle = '#15161c'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 192, 43);
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
+    const speech = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, toneMapped: false })); speech.renderOrder = 8;
+    return speech;
+  }
+
+  return function add({ id, name, jersey, shorts, ghost, dress }) {
+    const seed = Math.abs(id * 7 + 3), look = { jersey, shorts, skin: SKINS[seed % 5], hair: HAIRS[(seed * 3) % 5], cap: shorts, style: Object.keys(STYLES)[seed % 3] };
+    if (dress) Object.assign(look, dress, { cap: dress.trim });
     const model = build(look), holder = new THREE.Group(), tilt = new THREE.Group(), now = { ...POSES.stand }, target = { ...NEUTRAL }, hidden = [], head = { turn: 0, tilt: 0 };
-    model.palm = palmFrames(model); model.sway = model.point = 0;
+    model.palm = palmFrames(model); model.sway = model.point = model.swivel = model.pelvis = 0;
     tilt.add(model.root); holder.add(tilt); scene.add(holder);
     if (ghost) model.root.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.colorWrite = false; o.material.depthWrite = false; hidden.push(o.material); } });
     const tag = ghost ? null : makeTag(name); if (tag) holder.add(tag);
-    let stride = 0, heading = null, time = seed, fallen = 0, landing = 0, flying = false, rising = 0, push = 0, bank = 0, lastAhead = 0, lastSide = 0;
+    let speech = null, speechLeft = 0;
+    function hush() { if (!speech) return; holder.remove(speech); speech.material.map.dispose(); speech.material.dispose(); speech = null; }
+    let stride = 0, heading = null, time = seed, fallen = 0, landing = 0, flying = false, rising = 0, push = 0, bank = 0, lastAhead = 0, lastSide = 0, dance = null, dancing = 0;
     const spot = new THREE.Vector3(), point = new THREE.Vector3(), face = new THREE.Vector3(), blendPoses = (first, second, k) => { for (const key of KEYS) target[key] = first[key] + (second[key] - first[key]) * k; };
 
     function choosePose(state, airborne) {
+      if (state.emote) { dance = EMOTES[state.emote.kind].move(state.emote.time); const shape = pose(dance.pose); return blendPoses(shape, shape, 0); }
       if (state.diving && state.move?.kind !== 'dive') return blendPoses(POSES.slide, POSES.slide, 0);
       if (state.move) {
         const { family, first, second, blend } = frameOf(state.move.kind, state.move.time), pick = part => POSES[family][part] ?? (airborne ? POSES.float : POSES.ready);
@@ -171,11 +224,12 @@ export function makeAthletes(models, scene) {
     }
     function watch(state, dt, lean) {
       let wantedTurn = 0, wantedTilt = -lean * .6;
-      if (state.ball && state.mood !== 'sad') {
+      if (state.emote) { wantedTurn = dance.turn; wantedTilt += dance.nod; }
+      else if (state.ball && state.mood !== 'sad') {
         const dx = state.ball.x - state.x, dz = state.ball.z - state.z, dy = state.ball.y - state.y - HEAD.height, side = wrapAngle(Math.atan2(dx, dz) - heading) / RAD;
         if (Math.abs(side) < 130) { wantedTurn = clamp(side, -HEAD.turn, HEAD.turn); wantedTilt = clamp(-Math.atan2(dy, Math.max(.35, Math.hypot(dx, dz))) / RAD, -HEAD.up, HEAD.down) - lean * .8; }
       } else if (state.mood === 'sad') wantedTilt = 20;
-      const ease = 1 - Math.exp(-dt * 11); head.turn += (wantedTurn - head.turn) * ease; head.tilt += (clamp(wantedTilt, HEAD.back, 45) - head.tilt) * ease;
+      const ease = 1 - Math.exp(-dt * 11); head.turn += (wantedTurn - head.turn) * ease; head.tilt += (clamp(wantedTilt, state.emote ? HEAD.dance : HEAD.back, 45) - head.tilt) * ease;
     }
     function stepIn(state) {
       if (!state.move?.point) return;
@@ -205,12 +259,14 @@ export function makeAthletes(models, scene) {
     }
     return {
       holder,
+      say(text) { hush(); speech = makeSpeech(text); speechLeft = SPEECH; holder.add(speech); },
       reveal(on) { for (const material of hidden) material.colorWrite = material.depthWrite = on; },
       update(dt, state) {
         time += dt;
         holder.position.set(state.x, state.y, state.z);
         holder.visible = ghost || (state.away ?? 6) > .55;
         if (tag) { tag.visible = (state.away ?? 6) > 2; const size = Math.max(.8, (state.away ?? 6) / 6.5); tag.scale.set(1.5 * size, .3 * size, 1); tag.position.y = 1.98 + size * .15; }
+        if (speech) { if ((speechLeft -= dt) <= 0) hush(); else { const size = clamp((state.away ?? 6) / 6, .8, 2.4); speech.scale.set(1.7 * size, .5 * size, 1); speech.position.y = 2.1 + size * .5; } }
         const speed = Math.hypot(state.vx, state.vz), airborne = state.y > .05;
         if (heading === null) heading = state.facing;
         let wanted = state.facing;
@@ -224,14 +280,15 @@ export function makeAthletes(models, scene) {
         const wasDown = fallen > .5; fallen += ((state.diving ? 1 : 0) - fallen) * Math.min(1, dt * (state.diving ? 12 : 7));
         if (wasDown && fallen <= .5) rising = .5; rising = state.diving ? 0 : Math.max(0, rising - dt);
         choosePose(state, airborne);
-        const rate = 1 - Math.exp(-dt * (state.move ? 34 : 11));
+        dancing += ((state.emote ? 1 : 0) - dancing) * (1 - Math.exp(-dt * 12));
+        const rate = 1 - Math.exp(-dt * (state.move ? 34 : state.emote ? 11 + dancing * 23 : 11));
         for (const key of KEYS) now[key] += (target[key] - now[key]) * rate;
         const shown = { ...now, stepL: 0, stepR: 0 }, breath = Math.sin(time * 2.1), running = Math.min(1, speed / 3.6), grounded = !airborne && fallen < .3;
         shown.lean += breath * .8; shown.armL += breath * 1.2; shown.armR += breath * 1.2;
         model.sway = 0;
         if (grounded) {
           const settle = Math.sin(landing * Math.PI) * landing; shown.crouchL += settle * 30; shown.crouchR += settle * 26; shown.kneeL += settle * 52; shown.kneeR += settle * 48; shown.lean += settle * 14;
-          if (state.mood === 'play' && running < .1 && !state.move) { const shift = Math.sin(time * 3.1 + seed); model.sway = shift * 1.6; shown.kneeL += shift * 5; shown.crouchL += shift * 3; shown.kneeR -= shift * 5; shown.crouchR -= shift * 3; }
+          if (state.mood === 'play' && running < .1 && !state.move && !state.emote) { const shift = Math.sin(time * 3.1 + seed); model.sway = shift * 1.6; shown.kneeL += shift * 5; shown.crouchL += shift * 3; shown.kneeR -= shift * 5; shown.crouchR -= shift * 3; }
         }
         stride += speed * dt * (2.5 + 1.1 / (1 + speed * .4));
         if (running > .04 && grounded) {
@@ -242,12 +299,14 @@ export function makeAthletes(models, scene) {
           shown.drop -= Math.abs(Math.cos(stride)) * .035 * running;
           if (!state.move) { shown.twist -= swingNow * 13 * forward; shown.armL += -swingNow * 40 * forward - running * 14; shown.armR += swingNow * 40 * forward - running * 14; shown.bendL += running * 16; shown.bendR += running * 16; }
         }
-        tilt.rotation.set(fallen * 1.42 + (grounded ? push * .0075 : 0), 0, grounded ? -bank * .0075 : 0); tilt.position.set(0, fallen * .2, -fallen * .75);
+        const sideways = dance ? dance.shift * dancing : 0; model.swivel = (dance?.swivel ?? 0) * dancing; model.pelvis = (dance?.pelvis ?? 0) * dancing; holder.rotation.y = heading + (dance?.spin ?? 0) * RAD * dancing;
+        if (dance) { model.sway += dance.sway * dancing; shown.stepL += dance.stepL * dancing; shown.stepR += dance.stepR * dancing; }
+        tilt.rotation.set(fallen * 1.42 + (grounded ? push * .0075 : 0), 0, grounded ? -bank * .0075 : 0); tilt.position.set(sideways, fallen * .2, -fallen * .75);
         model.point = airborne || fallen > .4 ? 36 : 0;
         watch(state, dt, shown.lean); if (fallen > .3) head.tilt = Math.max(-60, head.tilt - fallen * 30);
         apply(model, shown, head); holder.updateMatrixWorld(true); stepIn(state); holdBall(state);
       },
-      remove() { scene.remove(holder); for (const m of [...model.painted.values(), ...hidden]) m.dispose(); }
+      remove() { hush(); scene.remove(holder); for (const m of [...model.painted.values(), ...hidden]) m.dispose(); }
     };
   };
 }

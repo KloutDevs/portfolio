@@ -3,3 +3,4 @@ dist/
 .astro/
 src/assets/cards/
 src/assets/mac/
+public/demos/

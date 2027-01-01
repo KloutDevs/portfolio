@@ -1,18 +1,22 @@
 import { BLOCK, CONTACT, DIVE, JUMP_SERVE, LEVELS, LOB, MATCH, REPLAY, SERVE, PLAYER, TICK, clamp, sideOf, isInside, stepBall, bounceBall, launchArc, launchSpike, inReach, isContact, techniqueOf, formation, tossPose } from './rules.js';
 import { createBot } from './bot.js';
+import { cleanLook } from './look.js';
+import { GESTURE_REST, isGesture } from './gestures.js';
+import { CAN_EMOTE, EMOTE_REST, isEmote } from './emotes.js';
 
 const TEAM_SIZE = 2, FIRST_BOT = -10, COACH = 'Entrenador', BOT_NAMES = ['Bot Ola', 'Bot Sol', 'Bot Mar', 'Bot Sal'];
+const LOBBY_COUNT = 3, REMATCH_WAIT = 1.5, POINT_KINDS = { spike: 'spikes', tip: 'spikes', block: 'blocks' };
+const newTally = () => ({ aces: 0, spikes: 0, placed: 0, blocks: 0, errors: 0, dives: 0 });
 const THRILLS = { spike: 2, block: 3, tip: 2, jump: 3, dive: 2.5 };
 
-export function createMatch({ emit, random = Math.random, serveLimit = Infinity, restartAfter = Infinity, level = 'normal', duos = false, drill = false }) {
+export function createMatch({ emit, random = Math.random, serveLimit = Infinity, restartAfter = Infinity, level = 'normal', duos = false, drill = false, points = MATCH.points, cap = MATCH.cap, rivals = [], lobby = false }) {
   const roster = new Map(), ball = { x: 0, y: 1, z: 8, vx: 0, vy: 0, vz: 0 };
   let nextOrder = 1, pending = 0, wait = 0, lastTouch = null, touchAt = 0, served = false, tossAt = null, lob = null, feed = null, rally = { touches: 0, thrill: 0, finish: '' }, calm = 2, highlight = false;
-  let balanced = true;
+  let longest = 0, startedAt = 0, heat = 0;
   const turns = [0, 0], streak = { team: -1, count: 0 }, skipped = new Set();
   const match = {
     time: 0, round: 0, phase: 'idle', score: [0, 0], touches: [0, 0], server: null, winner: -1, ball, level,
-    players: () => [...roster.values()], canTouch, touch, serve: throwUp, join, leave, report, press, release, step, snapshot, restart, dive, startToss, skip, practise,
-    configure(options) { duos = options.duos; balanced = options.balanced; },
+    players: () => [...roster.values()], canTouch, touch, serve: throwUp, join, leave, report, press, release, step, snapshot, restart, dive, startToss, skip, practise, choose, ready, gesture, emote,
     setLevel(value) { if (LEVELS.includes(value)) match.level = value; },
     get lastTouch() { return lastTouch; }, get tossAge() { return tossAt === null ? null : match.time - tossAt; }, get humans() { return humans().length; }
   };
@@ -20,7 +24,7 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
   const teamOf = team => match.players().filter(p => p.team === team);
 
   function addPlayer(id, name, team, bot) {
-    const player = { id, name, team, bot, order: nextOrder++, x: 0, y: 0, z: sideOf(team) * 5, vx: 0, vy: 0, vz: 0, aim: { x: 0, z: -sideOf(team) * 5 }, action: null, cooldown: 0, reportAt: 0, dive: 0, divedAt: -9, home: { x: 0, z: sideOf(team) * 5 } };
+    const player = { id, name, team, bot, order: nextOrder++, x: 0, y: 0, z: sideOf(team) * 5, vx: 0, vy: 0, vz: 0, aim: { x: 0, z: -sideOf(team) * 5 }, action: null, cooldown: 0, reportAt: 0, dive: 0, divedAt: -9, home: { x: 0, z: sideOf(team) * 5 }, look: '', ready: false, saidAt: -9, dancedAt: -9, tally: newTally() };
     roster.set(id, player);
     return player;
   }
@@ -28,10 +32,12 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
     const [first, second] = [0, 1].map(team => teamOf(team).filter(p => !p.bot).length);
     return first <= second ? 0 : 1;
   }
-  function join(id, name, team = smallerTeam()) {
+  function join(id, name, look) {
     if (humans().length >= MATCH.maxPlayers) return null;
-    const before = humans().length, player = addPlayer(id, name, team, null);
+    const before = humans().length, player = addPlayer(id, name, smallerTeam(), null);
+    player.look = cleanLook(look);
     emit({ t: 'join', id, name });
+    if (lobby && (!before || match.phase === 'lobby')) { if (!before) openLobby(); return player; }
     if (before < 2) { dropBots(); fillWithBots(); if (!drill) restart(); return player; }
     fillWithBots(); place(player);
     if (match.phase === 'serve' || !roster.has(match.server?.id)) startServe(match.server?.team ?? player.team);
@@ -43,15 +49,46 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
     roster.delete(id);
     emit({ t: 'leave', id, name: player.name });
     if (!humans().length) { roster.clear(); match.phase = 'idle'; match.server = null; return; }
+    if (match.phase === 'lobby') return;
     const alone = humans().length === 1;
     balance(); if (alone) dropBots(); fillWithBots();
     if (alone) restart();
     else if (!roster.has(match.server?.id) || match.phase === 'serve') startServe(match.server?.team ?? player.team);
   }
+  function openLobby() {
+    dropBots(); match.phase = 'lobby'; match.server = null; match.winner = -1; match.score = [0, 0]; streak.team = -1; streak.count = 0; wait = 0;
+    for (const p of humans()) p.ready = false;
+  }
+  function roomIn(team, player) {
+    const size = side => humans().filter(p => p !== player && p.team === side).length + (side === team ? 1 : 0);
+    return size(team) <= TEAM_SIZE || size(team) - size(1 - team) < 2;
+  }
+  function choose(id, team) {
+    const player = roster.get(id);
+    if (!player || match.phase !== 'lobby' || (team !== 0 && team !== 1) || player.team === team || !roomIn(team, player)) return;
+    player.team = team; player.ready = false;
+  }
+  function ready(id, on) {
+    const player = roster.get(id);
+    if (player && (match.phase === 'lobby' || match.phase === 'over')) player.ready = on;
+  }
+  function gesture(id, kind) {
+    const player = roster.get(id);
+    if (!player || !isGesture(kind) || match.time - player.saidAt < GESTURE_REST) return;
+    player.saidAt = match.time;
+    emit({ t: 'gesture', id, kind });
+  }
+  function emote(id, kind) {
+    const player = roster.get(id);
+    if (!player || !isEmote(kind) || !CAN_EMOTE.has(match.phase) || match.time - player.dancedAt < EMOTE_REST) return;
+    player.dancedAt = match.time;
+    emit({ t: 'emote', id, kind });
+  }
+  const allReady = () => humans().every(p => p.ready);
   function balance() {
-    while (balanced) {
+    for (;;) {
       const groups = [0, 1].map(team => teamOf(team).filter(p => !p.bot)), big = groups[0].length > groups[1].length ? 0 : 1;
-      if (groups[big].length - groups[1 - big].length < 2) return;
+      if (groups[big].length - groups[1 - big].length < 2 || (lobby && groups[big].length <= TEAM_SIZE)) return;
       const moved = groups[big].sort((a, b) => b.order - a.order)[0];
       moved.team = 1 - big; moved.action = null; place(moved);
       emit({ t: 'team', id: moved.id, name: moved.name, team: moved.team });
@@ -64,11 +101,11 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
     return addPlayer(id, name, team, createBot(random, () => match.level));
   }
   function fillWithBots() {
-    const single = drill || (!duos && [0, 1].every(team => teamOf(team).filter(p => !p.bot).length <= 1)), size = single ? 1 : TEAM_SIZE;
+    const alone = humans().length === 1, size = drill || (alone && !duos) ? 1 : TEAM_SIZE;
     for (const team of [0, 1]) {
       const people = teamOf(team).filter(p => !p.bot).length, bots = teamOf(team).filter(p => p.bot);
       while (bots.length && people + bots.length > size) roster.delete(bots.pop().id);
-      for (let count = people + bots.length; count < size; count++) addBot(team, drill ? COACH : size === 1 ? 'Bot' : BOT_NAMES.find(name => !match.players().some(p => p.name === name)));
+      for (let count = people + bots.length; count < size; count++) addBot(team, drill ? COACH : team && rivals[count] ? rivals[count] : size === 1 ? 'Bot' : BOT_NAMES.find(name => !match.players().some(p => p.name === name)));
     }
   }
   function place(player, serving = false) {
@@ -78,7 +115,8 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
     Object.assign(player, { x: spot.x * side, z: spot.z * side, y: 0, vx: 0, vy: 0, vz: 0, action: null, cooldown: 0, dive: 0, divedAt: -9, spawn: { x: spot.x * side, z: spot.z * side }, home: { x: base.x * side, z: base.z * side } });
   }
   function restart() {
-    match.score = [0, 0]; match.winner = -1; turns[0] = turns[1] = 0; streak.team = -1; streak.count = 0; calm = 2;
+    match.score = [0, 0]; match.winner = -1; turns[0] = turns[1] = 0; streak.team = -1; streak.count = 0; calm = 2; longest = 0; startedAt = match.time;
+    for (const p of match.players()) { p.tally = newTally(); p.ready = false; }
     emit({ t: 'start' });
     startServe(random() < .5 ? 0 : 1);
   }
@@ -160,7 +198,7 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
     const spread = (1 - quality) * 1.5 + Math.max(0, incoming - 9) * .05, dx = (random() - .5) * 2 * spread, dz = (random() - .5) * 2 * spread;
     const lifting = wanted === 'set' && !last;
     if (wanted === 'dive') {
-      kind = 'dive'; rally.thrill += THRILLS.dive;
+      kind = 'dive'; rally.thrill += THRILLS.dive; player.tally.dives++;
       if (last) launchArc(ball, aim.x * .5 + dx, -side * 5 + dz, 4.8);
       else launchArc(ball, clamp(ball.x * .5 + dx, -3, 3), side * (3 + dz * .4), 5.4);
     } else if (wanted === 'set' && high) {
@@ -201,27 +239,34 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
     highlight = !drill && finish > 0 && ++calm > 2 && finish + rally.thrill + rally.touches * .5 >= 4.4;
     if (highlight) calm = 0;
   }
-  function practise(kind) {
-    feed = kind; match.level = 'easy';
+  function practise(kind, difficulty = 0) {
+    feed = kind; heat = difficulty; match.level = 'easy';
     startServe(kind === 'serve' ? 0 : 1);
   }
   function throwBall() {
     const player = teamOf(0)[0], coach = teamOf(1)[0], attack = feed === 'spike';
     match.phase = 'rally'; ball.y = 2.1; lastTouch = attack ? { id: -2, team: 0 } : coach; touchAt = match.time;
     match.touches = [attack ? 1 : 0, 0];
-    if (attack) launchArc(ball, .2, 1.9, 6.6); else launchArc(ball, clamp(player.x + (random() - .5) * 1.6, -3, 3), 4.7, 5.6);
+    const drift = () => random() - .5;
+    if (attack) launchArc(ball, .2 + drift() * 3.6 * heat, 1.9 - .4 * heat, 6.6 - heat); else launchArc(ball, clamp(player.x + drift() * (1.6 + 3.4 * heat), -3, 3), 4.7 + drift() * 3 * heat, 5.6 - 1.5 * heat);
     emit({ t: 'touch', at: [ball.x, ball.y, ball.z], id: coach.id, kind: 'finger', perfect: false, team: 1 });
   }
   function award(team, reason, by) {
     if (drill) { match.phase = 'point'; wait = 0; pending = team; return emit({ t: 'landed', team, reason, id: by?.id ?? -1 }); }
     rateRally(reason);
+    credit(team, reason, by);
     streak.count = streak.team === team ? streak.count + 1 : 1; streak.team = team;
     match.score[team]++;
-    const [mine, other] = [match.score[team], match.score[1 - team]], done = mine >= MATCH.cap || (mine >= MATCH.points && mine - other >= 2);
+    const [mine, other] = [match.score[team], match.score[1 - team]], done = mine >= cap || (mine >= points && mine - other >= 2);
     if (match.server.team !== team) turns[team]++;
     match.phase = done ? 'over' : 'point'; match.winner = done ? team : -1; pending = team; wait = 0;
-    emit({ t: 'point', team, reason, id: by?.id ?? -1, done, highlight, streak: streak.count, touches: rally.touches });
+    emit({ t: 'point', team, reason, id: by?.id ?? -1, done, highlight, streak: streak.count, touches: rally.touches, ...(done && { summary: summary() }) });
   }
+  function credit(team, reason, by) {
+    longest = Math.max(longest, rally.touches);
+    if (by?.tally) by.tally[by.team !== team ? 'errors' : reason === 'ace' ? 'aces' : POINT_KINDS[rally.finish] ?? 'placed']++;
+  }
+  const summary = () => ({ longest, seconds: Math.round(match.time - startedAt), players: match.players().map(p => [p.id, p.team, p.tally.aces, p.tally.spikes, p.tally.placed, p.tally.blocks, p.tally.errors, p.tally.dives]) });
   function land() {
     const inside = isInside(ball.x, ball.z), side = ball.z > 0 ? 0 : 1, last = lastTouch?.team ?? 0;
     emit({ t: 'ground', x: ball.x, z: ball.z, inside });
@@ -279,6 +324,7 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
   function tick(dt) {
     match.time += dt; wait += dt;
     if (match.phase === 'idle') return;
+    if (match.phase === 'lobby') { if (!allReady()) wait = 0; else if (wait > LOBBY_COUNT) restart(); return; }
     for (const p of match.players()) { p.cooldown -= dt; if (!drill) p.bot?.step(match, p, dt); }
     if (match.phase === 'serve') {
       if (tossAt !== null) return followToss();
@@ -299,15 +345,15 @@ export function createMatch({ emit, random = Math.random, serveLimit = Infinity,
     }
     if (event === 'ground') bounceBall(ball);
     if (match.phase === 'point' && !drill && wait > (highlight ? REPLAY.pause : MATCH.pause)) startServe(pending);
-    if (match.phase === 'over' && wait > restartAfter) restart();
+    if (match.phase === 'over' && Number.isFinite(restartAfter)) { if (allReady() && wait > REMATCH_WAIT) restart(); else if (wait > restartAfter) { if (lobby) openLobby(); else restart(); } }
   }
   let spare = 0;
   function step(dt) { for (spare += dt; spare >= TICK; spare -= TICK) tick(TICK); }
   function snapshot() {
     return {
-      time: match.time, round: match.round, phase: match.phase, score: match.score, touches: match.touches, server: match.server?.id ?? -1, winner: match.winner, lastWinner: pending, served, streak: [streak.team, streak.count], highlight, lob: lob ? match.time - lob.at : -1, toss: tossAt === null ? -1 : match.time - tossAt,
+      time: match.time, round: match.round, phase: match.phase, score: match.score, touches: match.touches, server: match.server?.id ?? -1, winner: match.winner, lastWinner: pending, served, streak: [streak.team, streak.count], highlight, lob: lob ? match.time - lob.at : -1, toss: tossAt === null ? -1 : match.time - tossAt, count: match.phase === 'lobby' && allReady() ? Math.max(1, Math.ceil(LOBBY_COUNT - wait)) : match.phase === 'over' && Number.isFinite(restartAfter) ? Math.max(0, Math.ceil(restartAfter - wait)) : 0,
       ball: [ball.x, ball.y, ball.z, ball.vx, ball.vy, ball.vz],
-      players: match.players().map(p => [p.id, p.name, p.team, p.bot ? 1 : 0, p.x, p.y, p.z, p.vx, p.vz, p.action ? 1 : 0, p.spawn?.x ?? p.x, p.spawn?.z ?? p.z, match.time - p.divedAt < DIVE.time - .2 ? 1 : 0])
+      players: match.players().map(p => [p.id, p.name, p.team, p.bot ? 1 : 0, p.x, p.y, p.z, p.vx, p.vz, p.action ? 1 : 0, p.spawn?.x ?? p.x, p.spawn?.z ?? p.z, match.time - p.divedAt < DIVE.time - .2 ? 1 : 0, p.look, p.ready ? 1 : 0])
     };
   }
   return match;
