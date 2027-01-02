@@ -24,7 +24,7 @@ const CARDS=Object.fromEntries(Object.entries(cardFiles).map(([path,url])=>[path
 const $=s=>document.querySelector(s),dlg=$('dialog');
 const R=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});R.setPixelRatio(Math.min(devicePixelRatio,1.75));R.setSize(innerWidth,innerHeight);R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;R.toneMapping=THREE.ACESFilmicToneMapping;document.body.prepend(R.domElement);
 const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(38,innerWidth/innerHeight,.5,700);
-const HOME={p:new THREE.Vector3(24.5,10.8,31.5),t:new THREE.Vector3(.3,-.3,.4)};
+const HOME={p:new THREE.Vector3(35,20,46),t:new THREE.Vector3(0,6.8,-1)};
 const orbit=new OrbitControls(cam,R.domElement);orbit.enablePan=false;orbit.minDistance=8;orbit.maxDistance=110;orbit.maxPolarAngle=1.62;orbit.minAzimuthAngle=-.1;orbit.maxAzimuthAngle=1.4;orbit.enableDamping=true;
 const far=()=>Math.max(1,.86/(innerWidth/innerHeight));
 cam.position.copy(HOME.p).multiplyScalar(far());orbit.target.copy(HOME.t);
@@ -51,6 +51,7 @@ const hemi=new THREE.HemisphereLight(0x8fa4ff,0x3a2418,.4),sun=new THREE.Directi
 const point=(c,i,x,y,z,cast)=>{const l=new THREE.PointLight(c,i,20,1.7);l.position.set(x,y,z);l.castShadow=cast;l.shadow.mapSize.set(1024,1024);l.shadow.bias=-.002;l.shadow.radius=6;scene.add(l);return l};
 const lamps=[point(0xffb866,55,3,5.2,1.5,true),point(0xffb866,32,-2.6,5.2,-2,true),point(0xffc27a,7,-3.9,3.5,-5,false)],glow=[point(0x5aa8ff,9,-2.6,3.3,-4.6,false),point(0x8a6bff,6,-5.2,2.6,-1.7,false)];
 const land=createLandscape(scene,cam);
+gltf.scene.traverse(o=>{if(o.material?.name==='brick'){o.material.map=land.masonry;o.material.needsUpdate=true}});
 const posts=land.lights.map(p=>point(0xffae55,0,...p,false));
 // nothing that casts a shadow moves here, so shadows are drawn once per theme
 const still=[sun,...lamps.filter(l=>l.castShadow)];still.forEach(l=>l.shadow.autoUpdate=false);

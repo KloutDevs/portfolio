@@ -34,6 +34,7 @@ export function createLandscape(scene,cam){
   wheat:pixels((x,y,r,s)=>x%4<2&&y>1+Math.floor(hash(x>>2,2,s)*4)?shade(y<8?0xe6be4c:0xa9a23e,step(r,.8,1.08)):[190,165,70,0]),
   poppy:pixels(petal(0xd63c34,0x3a1a16)),daisy:pixels(petal(0xf7f7f2,0xf0c040)),blue:pixels(petal(0x5a86e8,0xe8eefc)),
   water:pixels((x,y,r,s)=>shade(0x3f8ae0,.86+.34*smooth(x/4,y/2.7,s)+(r>.95?.25:0))),fall:pixels((x,y,r,s)=>shade(hash(x,y>>2,s)>.78?0xbfe2ff:0x4d97e8,.86+hash(x,1,s)*.24)),
+  ...Object.fromEntries([0xff5a1f,0xffc530,0x2ec4b6,0x6a3df0].map((h,i)=>['sail'+i,pixels((x,y,r)=>shade(h,(x%8===7||y%8===7?.86:1)*step(r,.96,1.04)))])),
   wool:pixels((x,y,r)=>shade(0xf1ece0,step(r,.88,1.02))),skin:pixels((x,y,r)=>shade(0xc9a88c,step(r,.94,1.04)))};
  const CUT=new Set(['leaf','pine','bloom','tuft','wheat','poppy','daisy','blue']),FLAT=new Set(['tuft','wheat','poppy','daisy','blue']);
  // which texture goes on [top, side, bottom]
@@ -73,7 +74,7 @@ export function createLandscape(scene,cam){
  box('planks',1.5,-1,6.5,4.5,-.5,7.1);
  // vegetable patch
  for(let x=-7;x<=-2;x++)for(let z=9;z<=12;z++){if(top(x,z)===undefined)continue;for(let j=1;j>-2;j--)world.delete(key(x,j,z));put(x,-2,z,'soil');tops.delete(x+','+z);put(x,-1,z,'wheat')}
- tree(12,-7,6);tree(4,-11,5);tree(-12,-8,6);tree(-12,4,5,'bloom');tree(15,-1,5);
+ tree(12,-7,6);tree(8,-13,5);tree(-12,-8,6);tree(-12,4,5,'bloom');tree(15,-1,5);
  // neighbours, placed by distance from the camera and offset to the right of the view
  const spot=(ahead,right)=>[Math.round(18-.62*ahead+.79*right),Math.round(23-.79*ahead-.62*right)];
  const far1=(ahead,right,o)=>{const [x,z]=spot(ahead,right);island({x,z,...o});return[x,z]};
@@ -94,6 +95,21 @@ export function createLandscape(scene,cam){
  {const x=6,z=9,y=floorAt(x,z);world.delete(key(x,y,z));box('planks',x-.44,y,z-.44,x+.44,y+.58,z+.44);box('planks',x-.44,y+.6,z-.44,x+.44,y+.88,z+.44,1.08);box('dark',x-.46,y+.54,z-.46,x+.46,y+.64,z+.46);box('gold',x-.08,y+.44,z+.44,x+.08,y+.72,z+.53,1.2)}
  const lights=[];const lantern=(x,z)=>{const y=floorAt(x,z);world.delete(key(x,y,z));box('dark',x-.14,y,z-.14,x+.14,y+2.5,z+.14);box('iron',x-.36,y+2.5,z-.36,x+.36,y+2.6,z+.36);box('lamp',x-.28,y+2.6,z-.28,x+.28,y+3.16,z+.28);box('iron',x-.36,y+3.16,z-.36,x+.36,y+3.28,z+.36);lights.push([x,y+2.9,z])};
  lantern(6,12);lantern(-9,9);lantern(10,-4);
+ // windmill: the room is its ground floor, the tower rises behind the back wall
+ const shell=(x0,x1,z0,z1,y0,y1,t,open)=>{for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){if(x>x0&&x<x1&&z>z0&&z<z1)continue;if(open?.(x,y,z))world.delete(key(x,y,z));else put(x,y,z,(x===x0||x===x1)&&(z===z0||z===z1)?'log':t)}};
+ const deck=(x0,x1,z0,z1,y,t)=>{for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++)put(x,y,z,t)};
+ shell(-8,7,-11,-8,-1,6,'brick',(x,y,z)=>z===-11&&x>=1&&x<=5&&y>=2&&y<=5);
+ shell(-8,7,-11,-7,7,8,'brick');
+ deck(-8,7,-11,-7,9,'dark');shell(-7,6,-11,-7,10,12,'white');shell(-6,5,-11,-7,13,17,'white');
+ deck(-7,6,-12,-7,18,'dark');deck(-6,5,-12,-7,19,'dark');deck(-5,4,-11,-7,20,'planks');deck(-4,3,-11,-7,21,'planks');deck(-3,2,-11,-8,22,'planks');deck(-2,1,-10,-8,23,'planks');deck(-1,0,-10,-8,24,'dark');box('gold',-.62,25,-9.12,-.38,26.2,-8.88,1.2);
+ box('dark',-9,9.75,-6.5,8,10,-6.1);for(let x=-9;x<=8;x+=2.4)box('dark',x-.1,10,-6.35,x+.1,11,-6.15);box('dark',-9,11,-6.35,8,11.16,-6.15);
+ for(const x of[-5,4]){box('dark',x-.75,10.4,-6.52,x+.75,12.1,-6.42);box('lamp',x-.55,10.6,-6.45,x+.55,11.9,-6.36);box('dark',x-.06,10.6,-6.37,x+.06,11.9,-6.33)}
+ // stone corners that widen the foot of the mill
+ for(const [x,z] of[[-8,7],[8,-7]])for(let y=-1;y<=2;y++)put(x,y,z,y<1?'cobble':'brick');
+ for(const x of[-7.25,7.25])box('dark',x-.22,0,-6.52,x+.22,7.1,-6.22);for(const z of[-2.4,2.4,6.28])box('dark',-7.52,0,z-.22,-7.22,7.1,z+.22);
+ // millstone, drive shaft and flour sacks
+ box('cobble',.3,0,-5.9,2.5,.5,-3.9);box('stone',.5,.5,-5.7,2.3,.95,-4.1,1.15);box('dark',1.2,.95,-5.1,1.6,7,-4.7);
+ for(const [x,y,z,k] of[[5.2,0,-5.6,1],[5.9,0,-4.4,.94],[5.3,.9,-5.4,1.06]]){box('wool',x-.42,y,z-.38,x+.42,y+.85,z+.38,k);box('planks',x-.22,y+.85,z-.2,x+.22,y+1.05,z+.2)}
  // mesh the visible faces with baked corner shading
  const AO=[.5,.68,.84,1];
  for(const [k,t] of world){if(t==='void')continue;const [x,y,z]=k.split(',').map(Number);
@@ -119,8 +135,19 @@ export function createLandscape(scene,cam){
  {const g=build({...sheet,c:[]});g.setAttribute('color',new THREE.Float32BufferAttribute(sheet.c,4));const o=quiet(new THREE.Mesh(g,new THREE.MeshLambertMaterial({map:TEX.fall,vertexColors:true,transparent:true,depthWrite:false})));thin.push(o);root.add(o)}
  // spray cubes along the fall
  const spray=quiet(new THREE.InstancedMesh(new THREE.BoxGeometry(.16,.16,.16),new THREE.MeshLambertMaterial({color:0xd8efff}),36));spray.frustumCulled=false;thin.push(spray);root.add(spray);
+ const part=(t,...b)=>{for(const n in buckets)delete buckets[n];box(t,...b);const o=quiet(new THREE.Mesh(build(buckets[t]),matte(t)));o.castShadow=o.receiveShadow=true;return o};
+ // sails: the four blades of the KloutDevs mark, stepped in blocks
+ const rotor=new THREE.Group(),STEP=.65;rotor.position.set(-.5,15.6,-5.7);root.add(rotor);
+ for(let i=0;i<4;i++){const blade=new THREE.Group();blade.rotation.z=-i*Math.PI/2;
+  for(let y=STEP;y<7.8-.01;y+=STEP){const mid=y+STEP/2,width=mid<3.9?mid:11.7-mid;blade.add(part('sail'+i,.18,y,-.09,Math.max(.6,Math.round(width/STEP)*STEP),y+STEP,.09))}
+  blade.add(part('dark',-.18,0,-.16,.18,8,.16));for(const y of[2.6,5.2,7.74])blade.add(part('dark',.18,y-.06,.09,y<3.9?y:11.7-y,y+.06,.15));
+  blade.traverse(o=>{o.castShadow=false});rotor.add(blade)}
+ for(const [t,h,z0,z1] of[['dark',.75,-.9,.34],['iron',.38,.34,.52]])rotor.add(part(t,-h,-h,z0,h,h,z1));
+ const cog=new THREE.Group();cog.position.set(1.4,5.6,-4.9);cog.add(part('planks',-.75,-.17,-.75,.75,.17,.75));
+ for(let i=0;i<8;i++){const tooth=part('dark',.72,-.13,-.16,1.08,.13,.16),arm=new THREE.Group();arm.rotation.y=i*TAU/8;arm.add(tooth);cog.add(arm)}
+ cog.traverse(o=>{o.castShadow=false});root.add(cog);
  // sheep: body stays, head grazes
- const heads=[];const sheep=(x,z,turn,s)=>{const y=floorAt(x,z);world.delete(key(x,y,z));const g=new THREE.Group(),part=(t,...b)=>{for(const n in buckets)delete buckets[n];box(t,...b);const o=quiet(new THREE.Mesh(build(buckets[t]),matte(t)));o.castShadow=o.receiveShadow=true;return o};
+ const heads=[];const sheep=(x,z,turn,s)=>{const y=floorAt(x,z);world.delete(key(x,y,z));const g=new THREE.Group();
   g.add(part('wool',-.36,.42,-.62,.36,1.12,.5));for(const [a,c] of[[-.2,-.42],[.2,-.42],[-.2,.3],[.2,.3]])g.add(part('skin',a-.1,0,c-.1,a+.1,.45,c+.1));
   const head=new THREE.Group();head.position.set(0,.98,.5);head.add(part('wool',-.24,-.12,-.05,.24,.32,.26),part('skin',-.19,-.18,.2,.19,.22,.44));for(const a of[-.13,.13])head.add(part('iron',a-.05,.02,.42,a+.05,.1,.455));g.add(head);
   g.position.set(x,y,z);g.rotation.y=turn;g.scale.setScalar(1.15);root.add(g);heads.push([head,s])};
@@ -138,12 +165,13 @@ export function createLandscape(scene,cam){
  const stars=quiet(new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(starPos,3)),new THREE.PointsMaterial({color:0xdfe6ff,size:2.4,sizeAttenuation:false,fog:false})));root.add(stars);
  scene.fog=new THREE.Fog(0xffffff,60,330);
  const tmp=new THREE.Object3D();let time=0;
- return{lights,thin,
+ const masonry=TEX.brick.clone();masonry.repeat.set(4,4);
+ return{lights,thin,masonry,
   theme(light){scene.background=light?SKY.day:SKY.night;scene.fog.color.set(light?0x74c2ff:0x283258);day.visible=light;moon.visible=stars.visible=!light;cloudMat.color.set(light?0xffffff:0x8d95b5);cloudMat.emissive.set(light?0x8090a0:0x0c1020);lampMat.emissiveIntensity=light?.5:2.6},
   // seen from the start position: fog begins behind the island, sun and moon sit in the free part of the sky
   frame(eye,look,aspect){const d=eye.length(),c=new THREE.PerspectiveCamera(cam.fov,aspect,.5,700);scene.fog.near=d+22;scene.fog.far=d+260;c.position.copy(eye);c.lookAt(look);c.updateMatrixWorld();
    const tall=aspect<1;for(const o of[day,moon]){o.position.set(tall?-.46:.52,tall?.69:.85,.5).unproject(c).sub(eye).setLength(330).add(eye);o.quaternion.copy(c.quaternion);o.scale.setScalar((o===day?.8:.62)*(tall?.8:1))}},
-  update(dt){time+=dt;TEX.water.offset.y=time*.35%1;TEX.fall.offset.y=time*1.5%1;
+  update(dt){time+=dt;rotor.rotation.z-=dt*.32;cog.rotation.y+=dt*.6;TEX.water.offset.y=time*.35%1;TEX.fall.offset.y=time*1.5%1;
    clouds.forEach((o,s)=>{o.userData.at.forEach(([x,y,z,k,v],i)=>{tmp.position.set((x+time*v+210)%420-210,y,z);tmp.scale.setScalar(k);tmp.updateMatrix();o.setMatrixAt(i,tmp.matrix)});o.instanceMatrix.needsUpdate=true});
    for(let i=0;i<36;i++){const f=(time*.42+hash(i,4))%1;tmp.position.set(11+(hash(i,5)-.5)*3.4,-1.2-f*f*20-f*2,lip+1+f*1.1*hash(i,6));tmp.scale.setScalar((1-f)*(.6+hash(i,7)));tmp.updateMatrix();spray.setMatrixAt(i,tmp.matrix)}spray.instanceMatrix.needsUpdate=true;
    for(const [h,s] of heads){const w=(time*.16+s)%1;h.rotation.x=1.05*Math.min(1,Math.max(0,Math.sin(w*TAU)*2.2))+(w<.5?Math.sin(time*9)*.05:0)}}}}
