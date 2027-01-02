@@ -1,6 +1,6 @@
-# Garaje 3D
+# Portafolio 3D
 
-Portafolio interactivo en Astro y Three.js: un garaje sobre una isla de bloques, con vóley y una moto en primera persona que se puede jugar en línea (hasta 20 personas).
+Portafolio interactivo en Astro y Three.js: una habitación sobre una isla de bloques, con vóley y una moto en primera persona que se puede jugar en línea (hasta 20 personas).
 
 ```sh
 bun install

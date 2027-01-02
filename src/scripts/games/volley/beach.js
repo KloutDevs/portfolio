@@ -215,7 +215,7 @@ function buildBeach(renderer, models) {
   }
 
   function makeBanners() {
-    const words = [['Nahuel Schmidt', '#1f5fa8', '#ffffff'], ['Copa del garaje', '#f0b63a', '#1b2440'], ['Vóley de playa', '#c8402f', '#ffffff']];
+    const words = [['Nahuel Schmidt', '#1f5fa8', '#ffffff'], ['Copa Pampero', '#f0b63a', '#1b2440'], ['Vóley de playa', '#c8402f', '#ffffff']];
     const materials = words.map(([label, back, ink]) => {
       const [c, g] = canvas(768, 160); g.fillStyle = back; g.fillRect(0, 0, 768, 160); g.fillStyle = '#ffffff24'; for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(i * 150 - 40, 160); g.lineTo(i * 150 + 60, 0); g.lineTo(i * 150 + 100, 0); g.lineTo(i * 150, 160); g.fill(); }
       g.fillStyle = ink; g.font = '700 82px Sora, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, 384, 84);

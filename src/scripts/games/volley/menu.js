@@ -13,7 +13,7 @@ const remember = name => { try { localStorage.setItem(NAME_KEY, name); } catch {
 export function makeMenu({ values }, { onChange, onSolo, onCup, onTrain, onPractice, onOnline, onTab, onPreview }) {
   const root = element('section', 'volley-menu volley-card'), status = element('p', 'volley-status'); status.setAttribute('role', 'status');
 
-  const play = element('div', 'volley-page'), cup = button('', 'volley-cup', () => onCup()), cupTitle = element('b', '', 'Copa del garaje'), cupState = element('span'), train = button('', 'volley-train', () => onTrain());
+  const play = element('div', 'volley-page'), cup = button('', 'volley-cup', () => onCup()), cupTitle = element('b', '', 'Copa Pampero'), cupState = element('span'), train = button('', 'volley-train', () => onTrain());
   cup.append(cupTitle, cupState);
   play.append(
     choices('Nivel del bot', LEVEL_NAMES, values.level, value => onChange('level', value)), choices('Formato', FORMATS, values.duos, value => onChange('duos', value)),

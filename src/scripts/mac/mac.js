@@ -95,7 +95,7 @@ export function createMac(root,{data,onStandUp,onTheme,onReplay,canReplay,isLigh
  };
  function confirmProject(n){
   hideMenu();spot.hidden=true;const l=LINKS[n],can=!!l&&(!l.play||canPlay(l.play));
-  const why=!can?'Este proyecto no tiene una versión pública para abrir. Puedes ver su información.':l.play?'Se abrirá una partida en la mesa del garaje. También puedes ver su información.':l.demo?`Se abrirá ${l.title} en una ventana, con datos de ejemplo. También puedes ver su información.`:`Se abrirá ${new URL(l.url).hostname} en otra pestaña. También puedes ver su información.`;
+  const why=!can?'Este proyecto no tiene una versión pública para abrir. Puedes ver su información.':l.play?'Se abrirá una partida en la mesa de truco. También puedes ver su información.':l.demo?`Se abrirá ${l.title} en una ventana, con datos de ejemplo. También puedes ver su información.`:`Se abrirá ${new URL(l.url).hostname} en otra pestaña. También puedes ver su información.`;
   ask.innerHTML=`<div role="alertdialog" aria-modal="true" aria-labelledby="ask-title" aria-describedby="ask-why"><div class="badge">${folder()}${real.caution?`<img src="${real.caution}" alt="">`:''}</div><h3 id="ask-title">¿Quieres abrir «${esc(n)}» o ver su información?</h3><p id="ask-why">${esc(why)}</p><button class="go" ${can?'':'disabled'}>${l?.play?'Jugar una mano':'Abrir proyecto'}</button><button class="see">Ver información</button><button class="no">Cancelar</button></div>`;
   ask.hidden=false;const done=()=>{ask.hidden=true};
   ask.querySelector('.go').onclick=()=>{done();if(l.play)onPlay(l.play);else if(l.demo)demo(l);else open(l.url,'_blank','noopener')};
@@ -112,21 +112,21 @@ export function createMac(root,{data,onStandUp,onTheme,onReplay,canReplay,isLigh
  const techs=Object.values(D.skills).map(([n,v])=>[n,v.split(/,\s*(?![^()]*\))/).length]),total=techs.reduce((a,[,c])=>a+c,0);
  const imac=()=>real.imac?`<img class="machine" src="${real.imac}" alt="">`:`<div class="who">NS</div>`;
  const rows=list=>`<dl>${list.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
- const specs=()=>[['Chip','Full Stack Semi Senior'],['Memoria',`${total} tecnologías`],['Disco de arranque','Managua HD'],['Número de serie','KLOUTDEVS'],['macOS','Garaje 27']];
+ const specs=()=>[['Chip','Full Stack Semi Senior'],['Memoria',`${total} tecnologías`],['Disco de arranque','Managua HD'],['Número de serie','KLOUTDEVS'],['macOS','KloutDevs 27']];
  const settings=(where='Información')=>{const s=win('settings',{title:'Ajustes del Sistema',app:'Ajustes',w:640,h:430,cls:'prefs',build:()=>{}});
-  const draw=at=>{s.body.innerHTML=`<div class="side"><div class="account"><div class="who">NS</div><p><b>Nahuel Schmidt</b><small>Cuenta del garaje</small></p></div>${['Información','Almacenamiento','Apariencia'].map(p=>`<button aria-pressed="${p===at}">${p}</button>`).join('')}</div><div class="pane"><h3>${at}</h3></div>`;
+  const draw=at=>{s.body.innerHTML=`<div class="side"><div class="account"><div class="who">NS</div><p><b>Nahuel Schmidt</b><small>Cuenta personal</small></p></div>${['Información','Almacenamiento','Apariencia'].map(p=>`<button aria-pressed="${p===at}">${p}</button>`).join('')}</div><div class="pane"><h3>${at}</h3></div>`;
    s.body.querySelectorAll('.side button').forEach(b=>b.onclick=()=>draw(b.textContent));const pane=s.body.querySelector('.pane');
    if(at==='Información')pane.insertAdjacentHTML('beforeend',`${imac()}${rows([['Nombre','La computadora de Nahuel'],...specs(),['Pantalla',`${screen.clientWidth} × ${screen.clientHeight}`],['Ubicación','Managua, Nicaragua (GMT-6)'],['Hecha con','Astro, Three.js y Blender']])}`);
    else if(at==='Almacenamiento')pane.insertAdjacentHTML('beforeend',`<p><b>Managua HD</b><br><small>${total} tecnologías guardadas</small></p><div class="storage">${techs.map(([,c],i)=>`<i style="flex:${c};--c:var(--k${i})"></i>`).join('')}</div><ul class="legend">${techs.map(([n,c],i)=>`<li><i style="--c:var(--k${i})"></i><span>${esc(n)}</span><b>${c}</b></li>`).join('')}</ul><button class="btn2">Ver todas</button>`);
-   else pane.insertAdjacentHTML('beforeend',`<p>Cambia el escritorio y también la hora del garaje.</p><div class="looks">${[[true,'De día'],[false,'De noche']].map(([l,n])=>`<button data-light="${l}" aria-pressed="${isLight()===l}"><img src="${paper(l)}" alt=""><span>${n}</span></button>`).join('')}</div>`);
+   else pane.insertAdjacentHTML('beforeend',`<p>Cambia el escritorio y también la hora de la página.</p><div class="looks">${[[true,'De día'],[false,'De noche']].map(([l,n])=>`<button data-light="${l}" aria-pressed="${isLight()===l}"><img src="${paper(l)}" alt=""><span>${n}</span></button>`).join('')}</div>`);
    pane.querySelector('.btn2')?.addEventListener('click',skills);
    pane.querySelectorAll('.looks button').forEach(x=>x.onclick=()=>{if(String(isLight())!==x.dataset.light)onTheme();draw(at)})};
   draw(where)};
- const about=()=>win('about',{title:'',app:'Finder',w:300,h:470,cls:'about',build:b=>{b.innerHTML=`${imac()}<h3>Garaje de Nahuel</h3><small>Modelado en Blender, 2026</small>${rows(specs())}<button class="btn2">Más información…</button><p class="legal">Nahuel Schmidt · Argentino en Managua</p>`;b.querySelector('.btn2').onclick=()=>settings()}});
+ const about=()=>win('about',{title:'',app:'Finder',w:300,h:470,cls:'about',build:b=>{b.innerHTML=`${imac()}<h3>iMac</h3><small>Modelado en Blender, 2026</small>${rows(specs())}<button class="btn2">Más información…</button><p class="legal">Nahuel Schmidt · Argentino en Managua</p>`;b.querySelector('.btn2').onclick=()=>settings()}});
 
  function terminal(){
   win('term',{title:'nahuel — zsh',app:'Terminal',w:620,h:390,cls:'term',build:b=>{
-   b.innerHTML=`<div class="out"></div><label><span class="ps">nahuel@garaje ~ %</span><input type="text" aria-label="Comando" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`;
+   b.innerHTML=`<div class="out"></div><label><span class="ps">nahuel@kloutdevs ~ %</span><input type="text" aria-label="Comando" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`;
    const out=b.querySelector('.out'),inp=b.querySelector('input'),ps=b.querySelector('.ps'),past=[];let at=0,cwd=[];
    const print=(t,c='')=>{const p=el('p',c);p.textContent=t;out.append(p)};
    const plain=parts=>parts.map(([k,keys])=>{const j=job(k);return `${j.role} (${j.dates})\n`+(keys||Object.keys(j.items)).map(i=>`  - ${j.items[i]}`).join('\n')}).join('\n\n');
@@ -142,14 +142,14 @@ export function createMac(root,{data,onStandUp,onTheme,onReplay,canReplay,isLigh
    const APPNAMES={finder:()=>finder(),cv,notas:notes,correo:mail,ajustes:()=>settings(),tecnologias:skills};
    const run={help:()=>HELP,ayuda:()=>HELP,
     ls:a=>{const r=resolve(a);return !r.node?`ls: ${a}: no existe`:r.node.dir?names(r.node).join('   '):a},
-    cd:a=>{const r=resolve(a||'~');if(!r.node)return `cd: no existe la carpeta: ${a}`;if(!r.node.dir)return `cd: no es una carpeta: ${a}`;cwd=r.parts;ps.textContent=`nahuel@garaje ${where()} %`;return ''},
+    cd:a=>{const r=resolve(a||'~');if(!r.node)return `cd: no existe la carpeta: ${a}`;if(!r.node.dir)return `cd: no es una carpeta: ${a}`;cwd=r.parts;ps.textContent=`nahuel@kloutdevs ${where()} %`;return ''},
     cat:a=>{if(!a)return 'cat: escribe el nombre de un archivo';const r=resolve(a);if(!r.node)return `cat: ${a}: no existe. Escribe ls para ver los nombres.`;return r.node.dir?(r.node.dir['info.txt']?.()||`cat: ${a}: es una carpeta`):r.node()},
     open:a=>{const app=APPNAMES[norm(a||'')];if(app){setTimeout(app);return ''}if(/^sobre-mi/.test(norm(a||''))){setTimeout(notes);return ''}const r=resolve(a||'.');if(r.node?.name){setTimeout(()=>confirmProject(r.node.name));return ''}return `open: ${a||'.'}: no hay nada para abrir. Prueba con una carpeta o con ${Object.keys(APPNAMES).join(', ')}`},
     pwd:()=>'/Users/nahuel'+cwd.map(x=>'/'+x).join(''),
     whoami:()=>`${D.name}\n${D.title}`,contacto:()=>text(D.contact),skills:()=>Object.values(D.skills).map(([n,v])=>`${n}: ${v}`).join('\n\n'),
     experiencia:()=>plain(D.jobs.map(j=>[j.key])),date:()=>new Date().toLocaleString('es'),echo:a=>a||' ',
     history:()=>past.map((l,i)=>`${String(i+1).padStart(3)}  ${l}`).join('\n'),
-    neofetch:()=>`nahuel@garaje\n-------------\nSistema: macOS Garaje 27\nBase:    Astro + Three.js\nModelo:  hecho en Blender\nZona:    GMT-6, Managua\nEstado:  ${D.availability}`,
+    neofetch:()=>`nahuel@kloutdevs\n-------------\nSistema: macOS KloutDevs 27\nBase:    Astro + Three.js\nModelo:  hecho en Blender\nZona:    GMT-6, Managua\nEstado:  ${D.availability}`,
     sudo:()=>'Buen intento. Aquí no hace falta: todo está a la vista.',
     clear:()=>{out.innerHTML='';return ''},exit:()=>{setTimeout(()=>close('term'));return ''}};
    print('Escribe help para ver los comandos.','dim');

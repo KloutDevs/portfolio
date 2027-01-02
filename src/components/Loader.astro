@@ -1,0 +1,85 @@
+---
+import { statSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const size = statSync(resolve('src/assets/models/garage.glb')).size;
+const blade = 'M32 32V7H44.5L57 19.5H44.5Z';
+const colors = ['#FF5A1F', '#FFC530', '#2EC4B6', '#6A3DF0'];
+const gusts = [
+  'M-40 390 C120 360 260 425 420 392 C500 378 545 425 510 452 C478 474 448 438 476 420',
+  'M905 236 C1060 205 1190 268 1330 232 C1405 214 1425 160 1382 146 C1348 136 1328 170 1354 184',
+  'M-40 190 C110 160 250 215 400 188 C470 174 505 120 462 104 C428 92 405 128 432 142',
+  'M915 470 C1060 445 1180 505 1300 474 C1372 458 1405 505 1372 530 C1342 550 1314 516 1340 500',
+  'M-40 548 C150 522 300 578 520 540',
+  'M930 300 C1100 272 1260 330 1480 288',
+  'M-40 232 C130 205 280 262 500 228',
+  'M-40 436 C100 412 240 462 390 438',
+  'M860 110 C1040 82 1220 140 1480 96',
+  'M-40 690 C120 665 260 718 440 682',
+  'M1000 620 C1140 595 1300 650 1480 610',
+  'M-40 96 C140 72 300 124 560 82',
+];
+---
+<div id="loader" role="status" aria-label="Cargando" data-size={size}>
+  <svg class="gusts" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    {gusts.map(d => <path d={d} pathLength="1000" />)}
+  </svg>
+  <svg class="mill" viewBox="500 150 440 500" aria-hidden="true">
+    <path d="M682 336H758L836 640H604Z" fill="#BDB8AD" />
+    <path d="M720 336H758L836 640H720Z" fill="#9C978D" />
+    <path d="M670 340L720 278L770 340Z" fill="#6E6A63" />
+    <path d="M692 640V584L720 556L748 584V640Z M698 496L720 474L742 496L720 518Z" fill="#0E0E10" />
+    <path d="M520 640H920" stroke="#F3F0EA" stroke-opacity=".5" stroke-width="4" />
+    <g class="rotor">
+      <g transform="translate(720 330) scale(8) translate(-32 -32)">
+        {colors.map((fill, turn) => <path d={blade} fill={fill} transform={`rotate(${turn * 90} 32 32)`} />)}
+      </g>
+    </g>
+    <path d="M720 312L738 330L720 348L702 330Z" fill="#F3F0EA" />
+  </svg>
+  <p class="brand">Klout<b>Devs</b></p>
+</div>
+
+<script is:inline>
+  (() => {
+    const root = document.getElementById('loader');
+    const rotor = root.querySelector('.rotor');
+    const gusts = [...root.querySelectorAll('.gusts path')];
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let progress = 0, angle = 0, travel = 0, last = performance.now();
+    const frame = now => {
+      const elapsed = Math.min((now - last) / 1000, .05);
+      last = now;
+      if (!calm) {
+        angle += 480 * progress * elapsed;
+        travel += (.4 + progress) * elapsed;
+      }
+      rotor.setAttribute('transform', `rotate(${angle} 720 330)`);
+      gusts.forEach((gust, index) => {
+        const visible = !calm && progress * gusts.length > index;
+        gust.style.strokeDashoffset = visible ? 620 - ((travel + index * .37) % 1) * 1620 : 620;
+      });
+      if (root.isConnected) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+    window.loader = {
+      size: Number(root.dataset.size),
+      progress: value => { progress = Math.max(progress, Math.min(value, 1)); },
+      done: () => {
+        progress = 1;
+        root.classList.add('done');
+        setTimeout(() => root.remove(), 400);
+      },
+      fail: () => { root.querySelector('.brand').textContent = 'No se pudo cargar. Recarga la página.'; },
+    };
+  })();
+</script>
+
+<style>
+  #loader { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; background: #0E0E10; color: #F3F0EA; transition: opacity .35s; }
+  #loader.done { opacity: 0; pointer-events: none; }
+  .gusts { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #F3F0EA; stroke-opacity: .55; stroke-width: 6; stroke-dasharray: 620 2000; stroke-dashoffset: 620; }
+  .mill { position: relative; height: min(50vh, 80vw); }
+  .brand { position: relative; margin: 0; padding: 0 24px; text-align: center; font: 800 40px 'Schibsted Grotesk', system-ui, sans-serif; letter-spacing: -.03em; }
+  .brand b { font-weight: 400; }
+</style>

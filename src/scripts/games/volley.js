@@ -98,7 +98,7 @@ export function volleyGame(hud, assets) {
     ballModel = models.getObjectByName('match_ball').clone(true); ballModel.traverse(m => { m.castShadow = true; if (m.isMesh) m.material = m.material.clone(); }); scene.add(ballModel);
     add = makeAthletes(models, scene); arms = makeArms(models, camera, { skin: undefined, trim: undefined, jersey: palette().mate }); arms.body.visible = false;
     arms.paint(ownPaint()); paintBall(); openMenu(); followLink();
-  }).catch(error => { if (!disposed) openMenu('No se pudo cargar la cancha. Vuelve al garaje y entra de nuevo.'); console.error(error); });
+  }).catch(error => { if (!disposed) openMenu('No se pudo cargar la cancha. Vuelve al inicio y entra de nuevo.'); console.error(error); });
 
   function applyHour() {
     if (!world) return;
@@ -212,7 +212,7 @@ export function volleyGame(hud, assets) {
     let title = won ? (crowd ? 'Tu equipo ganó' : 'Ganaste') : 'Perdiste', next = 'Revancha';
     if (mode === 'cup') {
       const { title: stage } = CUP[values.cupRound];
-      title = cupWon ? 'Ganaste la Copa del garaje' : won ? `Pasaste: ${stage.toLowerCase()}` : `Perdiste: ${stage.toLowerCase()}`; next = cupWon ? 'Jugar otra copa' : won ? `Jugar ${CUP[values.cupRound + 1].article} ${CUP[values.cupRound + 1].title.toLowerCase()}` : 'Repetir el partido';
+      title = cupWon ? 'Ganaste la Copa Pampero' : won ? `Pasaste: ${stage.toLowerCase()}` : `Perdiste: ${stage.toLowerCase()}`; next = cupWon ? 'Jugar otra copa' : won ? `Jugar ${CUP[values.cupRound + 1].article} ${CUP[values.cupRound + 1].title.toLowerCase()}` : 'Repetir el partido';
       if (won) settings.change('cupRound', (values.cupRound + 1) % CUP.length);
       if (cupWon) settings.change('cups', values.cups + 1);
     }

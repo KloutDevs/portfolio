@@ -5,14 +5,14 @@ import { GESTURES } from './gestures.js';
 import { EMOTES } from './emotes.js';
 import { button, choices, element, setIcon, slider, tabs, toggle } from './dom.js';
 
-const HOURS = [['auto', 'Como el garaje'], ['day', 'Día'], ['sunset', 'Atardecer'], ['night', 'Noche']], HINTS = [['learn', 'Hasta aprender'], ['always', 'Siempre'], ['never', 'Nunca']];
+const HOURS = [['auto', 'Como la página'], ['day', 'Día'], ['sunset', 'Atardecer'], ['night', 'Noche']], HINTS = [['learn', 'Hasta aprender'], ['always', 'Siempre'], ['never', 'Nunca']];
 const card = (name, ...parts) => { const made = element('section', `volley-card volley-${name}`); made.append(...parts); return made; };
 
 export function makePause({ onResume, onRestart, onSettings, onMenu, onLeave, onGesture, onEmote }) {
   const title = element('h2'), note = element('p'), restart = button('', '', onRestart), leave = button('Volver al menú del vóley', '', onMenu), gestures = element('div', 'volley-row volley-says'), emotes = element('div', 'volley-row volley-says');
   GESTURES.forEach((text, kind) => gestures.append(button(text, '', () => onGesture(kind))));
   EMOTES.forEach(({ label }, kind) => emotes.append(button(label, '', () => onEmote(kind))));
-  const root = card('pause', title, note, button('Continuar', 'volley-start', onResume), gestures, element('h3', '', 'Bailes'), emotes, restart, button('Ajustes y controles', '', onSettings), leave, button('Volver al garaje', '', onLeave));
+  const root = card('pause', title, note, button('Continuar', 'volley-start', onResume), gestures, element('h3', '', 'Bailes'), emotes, restart, button('Ajustes y controles', '', onSettings), leave, button('Volver al inicio', '', onLeave));
   return { root, show(view) { title.textContent = view.title; note.textContent = view.note; restart.hidden = !view.restart; restart.textContent = view.restart; gestures.hidden = !view.online; } };
 }
 

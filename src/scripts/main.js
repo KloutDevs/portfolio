@@ -29,8 +29,10 @@ const orbit=new OrbitControls(cam,R.domElement);orbit.enablePan=false;orbit.minD
 const far=()=>Math.max(1,.86/(innerWidth/innerHeight));
 cam.position.copy(HOME.p).multiplyScalar(far());orbit.target.copy(HOME.t);
 scene.environment=new THREE.PMREMGenerator(R).fromScene(new RoomEnvironment(),.04).texture;
-const gltf=await new GLTFLoader().loadAsync(garageUrl);scene.add(gltf.scene);
-const extra=(await new GLTFLoader().loadAsync(gamesUrl)).scene;
+const loader=window.loader;
+const gltf=await new GLTFLoader().loadAsync(garageUrl,event=>loader.progress(event.loaded/loader.size*.9)).catch(error=>{loader.fail();throw error});scene.add(gltf.scene);
+let games;
+const loadGames=()=>games??=new GLTFLoader().loadAsync(gamesUrl).then(file=>file.scene).catch(error=>{games=undefined;throw error});
 const pristine=gltf.scene.clone(true);
 gltf.scene.traverse(o=>{if(o.isMesh){o.castShadow=!(o.material.emissiveIntensity>2);o.receiveShadow=true;if(o.material.map)o.material.map.anisotropy=8}});
 const LABELS={pc:'La computadora: proyectos',truco:'La mesa: juega al truco',moto:'La moto: sal a la carretera',stack:'Las herramientas: tecnologías',tv:'La tele: elige tu personaje',volley:'La pelota: juega vóley'};
@@ -63,9 +65,10 @@ document.querySelector('#theme').onclick=()=>theme(document.documentElement.data
 const VIEWS={stack:['Con qué trabajo',stack,[-1.5,5.5,3],[-3.9,4.3,-6]],tv:['Elige tu personaje',()=>characters(),[3,4.2,1],[-6.4,2.3,-1.7]]};
 let fly=null,timer,game=null,starting=0;
 const GAMES={truco:[trucoGame,[6.4,7,8.6],[3,1.7,1.4]],volley:[volleyGame,[9,4,3],[5.6,.8,-2.6]],moto:[rideGame,[-.5,4.5,13],[-4.3,1.4,3]]};
-const assets={renderer:R,garage:pristine,games:extra,cards:CARDS,about:esc(job('escalia').items.trucardo),quit};
+const assets={renderer:R,garage:pristine,games:null,cards:CARDS,about:esc(job('escalia').items.trucardo),quit};
 function play(id){if(game||starting||seat)return;if(dlg.open)dlg.close();const [make,p,t]=GAMES[id];goto(p,t);tip.style.display='none';
- starting=setTimeout(()=>{starting=0;document.activeElement?.blur();$('#hud').innerHTML='';$('#game').classList.add('on');document.body.classList.add('playing');game=make($('#hud'),assets);window.__game=game;if(!game.dom){R.toneMappingExposure=1;game.resize(innerWidth,innerHeight)}},600)}
+ starting=setTimeout(async()=>{assets.games=await loadGames().catch(()=>null);starting=0;if(!assets.games)return quitStart();document.activeElement?.blur();$('#hud').innerHTML='';$('#game').classList.add('on');document.body.classList.add('playing');game=make($('#hud'),assets);window.__game=game;if(!game.dom){R.toneMappingExposure=1;game.resize(innerWidth,innerHeight)}},600)}
+function quitStart(){document.body.classList.remove('playing');theme(document.documentElement.dataset.theme==='light');home()}
 function quit(){if(!game)return;game.dispose();game=window.__game=null;$('#game').classList.remove('on');document.body.classList.remove('playing');$('#hud').innerHTML='';theme(document.documentElement.dataset.theme==='light');home()}
 $('#exit').onclick=quit;addEventListener('hashchange',()=>{const id=location.hash.slice(1).split(',')[0];if(GAMES[id])open(id)});addEventListener('keydown',e=>{if(game){if(e.key==='Escape')quit()}else if(seat){if(seat.awake)mac.key(e);else if(e.key==='Escape')stand()}});
 const goto=(p,t)=>fly={p:new THREE.Vector3(...p),t:new THREE.Vector3(...t),k:0,fp:cam.position.clone(),ft:orbit.target.clone()};
@@ -106,4 +109,6 @@ R.setAnimationLoop(()=>{const dt=Math.min(.05,clock.getDelta());
  if(fly){fly.k=Math.min(1,fly.k+(calm?1:.022));const e=fly.k*fly.k*(3-2*fly.k);cam.position.lerpVectors(fly.fp,fly.p,e);orbit.target.lerpVectors(fly.ft,fly.t,e);if(fly.k===1)fly=null}
  // limits apply only to the free view
  orbit.enabled=!fly&&!dlg.open;if(orbit.enabled)orbit.update();else cam.lookAt(orbit.target);land.update(calm?0:dt);fx.render()});
-const hash=location.hash.slice(1).split(',');theme(hash.includes('light'));for(const h of hash)if(h==='pc'||VIEWS[h]||GAMES[h])open(h);
+const hash=location.hash.slice(1).split(',');theme(hash.includes('light'));
+loader.progress(.92);await R.compileAsync(scene,cam);fx.render();loader.done();loadGames().catch(()=>{});
+for(const h of hash)if(h==='pc'||VIEWS[h]||GAMES[h])open(h);
